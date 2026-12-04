@@ -106,32 +106,41 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
     });
   }
 
-  // PRs de gefydev en TODOS los repos de la instancia que el token ve (no solo los de la lista): búsqueda global.
-  // Si falla o la API no la ofrece, queda lo de los repos configurados y el valor anterior; nunca baja la lista.
+  // PRs del autor en TODOS los repos públicos de la instancia (no solo los de la lista).
+  // La búsqueda global (/repos/issues/search) de esta versión de Forgejo (13.x, API de Gitea 1.22) NO tiene filtro por
+  // autor: ignora `created_by` y `poster` y devuelve los PRs de cualquiera (comprobado contra git.xcl.st). Por eso se
+  // recorren los repos visibles y se pide, repo por repo, /repos/{repo}/issues, que sí filtra por `created_by`.
+  // Ventajas: no depende de qué usuario es el dueño del token, «público» sale de la lista de repos (private === false,
+  // sin una llamada extra por repo) y cada PR se valida igual por autor del lado del script.
+  // Si falla o la API no lo ofrece, queda lo de los repos configurados y el valor anterior; nunca baja la lista.
   if (fj.activity !== false && (fj.prs || []).length) {
-    await attempt('PRs en todos los repos (Forgejo)', async () => {
+    await attempt('PRs en todos los repos públicos (Forgejo)', async () => {
+      const repos = [];
+      for (let page = 1; page <= 10; page++) {
+        const res = await (await get(`/api/v1/repos/search?limit=50&page=${page}`)).json();
+        if (!Array.isArray(res?.data)) throw new Error('respuesta inesperada');
+        repos.push(...res.data);
+        if (res.data.length < 50) break;
+      }
+      // el snapshot vive en un repo público: solo entran repos que Forgejo declara públicos (private === false).
+      // Si no se puede confirmar, el repo queda afuera.
+      const publicos = [...new Set(repos.filter((r) => r?.private === false && typeof r.full_name === 'string' && r.full_name.includes('/')).map((r) => r.full_name))];
       const q = `?state=all&type=pulls&created_by=${encodeURIComponent(fj.author || '')}&limit=50`;
       const found = [];
-      for (let page = 1; page <= 10; page++) {
-        const list = await (await get(`/api/v1/repos/issues/search${q}&page=${page}`)).json();
-        if (!Array.isArray(list)) throw new Error('respuesta inesperada');
-        found.push(...list);
-        if (list.length < 50) break;
-      }
-      for (const it of found) {
-        if (!it?.pull_request || !it?.repository?.full_name || String(it.user?.login || '').toLowerCase() !== author) throw new Error('el filtro por autor no se respetó');
-      }
-      // el snapshot vive en un repo público: solo entran PRs de repos que Forgejo declara públicos (private === false).
-      // Si no se puede confirmar, el PR queda afuera y la corrida cuenta como fallo (no avanza la fecha general).
-      const publico = new Map();
-      for (const it of found) {
-        if (!(it.pull_request.merged === true && it.pull_request.merged_at)) continue;
-        const full = it.repository.full_name;
-        if (!publico.has(full)) {
-          const meta = await (await get(`/api/v1/repos/${full}`)).json();
-          publico.set(full, meta?.private === false);
+      for (const full of publicos) {
+        for (let page = 1; page <= 10; page++) {
+          const list = await (await get(`/api/v1/repos/${full}/issues${q}&page=${page}`)).json();
+          if (!Array.isArray(list)) throw new Error('respuesta inesperada');
+          for (const it of list) {
+            // el filtro del server no se da por hecho: cada PR tiene que ser del autor
+            if (!it?.pull_request || String(it.user?.login || '').toLowerCase() !== author) throw new Error('el filtro por autor no se respetó');
+            found.push([full, it]);
+          }
+          if (list.length < 50) break;
         }
-        if (publico.get(full)) addActivity(full, it);
+      }
+      for (const [full, it] of found) {
+        if (it.pull_request.merged === true && it.pull_request.merged_at) addActivity(full, it);
       }
     });
   }
@@ -152,12 +161,15 @@ export async function collectEspejo({ config, previous, fetchImpl = fetch, now =
   const out = { stars: {}, prs: {}, items: [] };
   let calls = 0;
   let failures = 0;
+  let skipped = 0;
 
   async function get(path) {
     calls += 1;
     const headers = { accept: 'application/vnd.github+json', 'user-agent': 'portfolio-build', 'x-github-api-version': '2022-11-28' };
     if (token) headers.authorization = `Bearer ${token}`;
     const res = await fetchImpl(`${API}${path}`, { headers, signal: AbortSignal.timeout(timeoutMs) });
+    // 451 = repo bloqueado por motivos legales (xcl-dev/xcl): es esperado, queda «omitido» y no cuenta como fallo
+    if (res.status === 451) throw Object.assign(new Error('HTTP 451, repo bloqueado'), { [OMITIDO]: true });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
   }
@@ -177,7 +189,10 @@ export async function collectEspejo({ config, previous, fetchImpl = fetch, now =
       if (!(repo.stargazers_count === 0 && ghStars?.value > 0)) ghStars = { value: repo.stargazers_count, fetchedAt: at };
       else log(`[github-data] stars de ${gh}: 0 sobre ${ghStars.value}; se conserva el último valor bueno`);
     } catch (error) {
-      log(`[github-data] ${gh} (GitHub) no está disponible (${error.message}); se usa el último valor bueno`);
+      if (error?.[OMITIDO]) {
+        skipped += 1;
+        log(`[github-data] ${gh} (GitHub): omitido (${error.message}); se usa el último valor bueno`);
+      } else log(`[github-data] ${gh} (GitHub) no está disponible (${error.message}); se usa el último valor bueno`);
     }
     if (vivo) {
       try {
@@ -216,7 +231,7 @@ export async function collectEspejo({ config, previous, fetchImpl = fetch, now =
     out.stars[key] = { value: (ghStars?.value ?? 0) + fjStars.value, fetchedAt: newest(ghStars, fjStars), parts: { github: ghStars, forgejo: fjStars } };
     out.prs[key] = { total: (ghPrs?.total ?? 0) + fjPrs.total, merged: (ghPrs?.merged ?? 0) + fjPrs.merged, fetchedAt: newest(ghPrs, fjPrs), parts: { github: ghPrs, forgejo: fjPrs } };
   }
-  return { data: out, calls, failures };
+  return { data: out, calls, failures, skipped };
 }
 
 export async function collect({ config, previous, token, forgejoToken, fetchImpl = fetch, now = () => new Date(), log = console.log, timeoutMs = 8000 }) {
@@ -224,6 +239,7 @@ export async function collect({ config, previous, token, forgejoToken, fetchImpl
   const at = now().toISOString();
   let calls = 0;
   let failures = 0;
+  let skipped = 0;
   let auth = token || null;
 
   async function get(path) {
@@ -307,6 +323,7 @@ export async function collect({ config, previous, token, forgejoToken, fetchImpl
     out.prs = forgejo.data.prs;
     calls += forgejo.calls;
     failures += forgejo.failures;
+    skipped += forgejo.skipped;
     // repos con parte en GitHub y parte en Forgejo: se suman las dos, cada una con su último valor bueno
     if (config.forgejo.github) {
       const espejo = await collectEspejo({ config, previous, fetchImpl, now, log, timeoutMs, token, live: forgejo.live });
@@ -314,6 +331,7 @@ export async function collect({ config, previous, token, forgejoToken, fetchImpl
       Object.assign(out.prs, espejo.data.prs);
       calls += espejo.calls;
       failures += espejo.failures;
+      skipped += espejo.skipped;
     }
     // Cada PR lleva su origen (`source`: de dónde vino el dato) y un link que tiene que andar:
     // - Forgejo leído hoy: link a su PR en Forgejo.
@@ -358,7 +376,7 @@ export async function collect({ config, previous, token, forgejoToken, fetchImpl
 
   // la fecha general solo avanza si todo se trajo en esta corrida: así nunca promete datos más nuevos que los que hay
   if (failures === 0) out.fetchedAt = at;
-  return { data: out, calls, failures };
+  return { data: out, calls, failures, skipped };
 }
 
 export async function main({ argv = process.argv.slice(2), env = process.env, log = console.log, fetchImpl = fetch } = {}) {
@@ -372,8 +390,8 @@ export async function main({ argv = process.argv.slice(2), env = process.env, lo
     } catch {
       log('[github-data] sin snapshot previo');
     }
-    const { data, calls, failures } = await collect({ config, previous, token: env.GITHUB_TOKEN, forgejoToken: env.FORGEJO_TOKEN, log, fetchImpl });
-    log(`[github-data] ${calls} llamadas, ${failures} fallos, token GitHub: ${env.GITHUB_TOKEN ? 'sí' : 'no'}, token Forgejo: ${env.FORGEJO_TOKEN ? 'sí' : 'no'}, datos completos al ${data.fetchedAt ?? 'nunca'}`);
+    const { data, calls, failures, skipped } = await collect({ config, previous, token: env.GITHUB_TOKEN, forgejoToken: env.FORGEJO_TOKEN, log, fetchImpl });
+    log(`[github-data] ${calls} llamadas, ${failures} fallos, ${skipped} omitidos, token GitHub: ${env.GITHUB_TOKEN ? 'sí' : 'no'}, token Forgejo: ${env.FORGEJO_TOKEN ? 'sí' : 'no'}, datos completos al ${data.fetchedAt ?? 'nunca'}`);
     if (argv.includes('--write') || env.VERCEL || env.CI) fs.writeFileSync(snapshotUrl, `${JSON.stringify(data, null, 2)}\n`);
     else log('[github-data] local sin --write: no se modifica el snapshot versionado');
   } catch (error) {

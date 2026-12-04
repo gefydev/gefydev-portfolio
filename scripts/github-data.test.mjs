@@ -70,9 +70,7 @@ test('Forgejo: stars y PRs del autor, mismas claves que GitHub', async () => {
   const cfg = { stars: [], prs: [], author: 'me', forgejo: { base: 'https://fj.example', stars: ['o/r'], prs: ['o/r'], author: 'me' } };
   const fetchImpl = async (url) => {
     if (url.endsWith('/api/v1/repos/o/r')) return reply(200, { stars_count: 1234, private: false });
-    if (url.includes('/repos/issues/search')) return reply(200, [
-      { number: 7, title: 'uno', user: { login: 'me' }, repository: { full_name: 'o/r' }, pull_request: { merged: true, merged_at: '2026-12-01T10:00:00Z' } }
-    ]);
+    if (url.includes('/api/v1/repos/search')) return repoList('o/r');
     if (url.includes('/issues?')) return reply(200, [
       { number: 7, title: 'uno', user: { login: 'me' }, pull_request: { merged: true, merged_at: '2026-12-01T10:00:00Z' } },
       { number: 8, title: 'dos', user: { login: 'me' }, pull_request: { merged: false, merged_at: null } }
@@ -130,9 +128,11 @@ const antes = {
   stars: { 'xcl/xcl': { value: 8625, fetchedAt: T0, parts: { github: { value: 8625, fetchedAt: T0 }, forgejo: { value: 3, fetchedAt: T0 } } } },
   prs: { 'xcl/xcl': { total: 43, merged: 35, fetchedAt: T0, parts: { github: { total: 43, merged: 35, fetchedAt: T0 }, forgejo: { total: 2, merged: 1, fetchedAt: T0 } } } }
 };
+// lista de repos de Forgejo (/repos/search): { data: [...] }
+const repoList = (...repos) => reply(200, { ok: true, data: repos.map((r) => (typeof r === 'string' ? { full_name: r, private: false, archived: false } : r)) });
 const forgejoOk = (stars, prs) => async (url) => {
+  if (url.includes('/api/v1/repos/search')) return repoList('xcl/xcl');
   if (url.startsWith('https://fj.example/api/v1/repos/xcl/xcl') && !url.includes('/issues')) return reply(200, { stars_count: stars, private: false });
-  if (url.includes('/repos/issues/search')) return reply(200, prs.map((p) => ({ ...p, repository: { full_name: 'xcl/xcl' } })));
   if (url.includes('/issues?')) return reply(200, prs, { 'x-total-count': String(prs.length) });
   return null;
 };
@@ -169,6 +169,18 @@ test('XCL: GitHub bloqueado (451), archivado o que responde 0 conserva el últim
     assert.deepEqual([r.data.prs['xcl/xcl'].total, r.data.prs['xcl/xcl'].merged], [43 + 1, 35 + 1], nombre);
     assert.equal(r.failures, 0, nombre);
   }
+});
+
+test('XCL: el 451 de GitHub (xcl-dev/xcl) figura como «omitido», no como fallo, y la fecha general avanza', async () => {
+  const logs = [];
+  const gh = async (url) => (url.includes('/repos/xcl-dev/xcl') || url.includes('/search/') ? reply(451, {}) : null);
+  const r = await collect({ config: xcl, previous: antes, forgejoToken: 'tok', now, log: (m) => logs.push(m), fetchImpl: juntos(gh, forgejoOk(0, [])) });
+  assert.equal(r.failures, 0);
+  assert.equal(r.skipped, 1);
+  assert.ok(logs.some((l) => /xcl-dev\/xcl \(GitHub\): omitido \(HTTP 451/.test(l)));
+  assert.ok(!logs.some((l) => /no está disponible/.test(l)));
+  assert.notEqual(r.data.fetchedAt, T0);
+  assert.equal(r.data.stars['xcl/xcl'].parts.github.value, 8625); // se conserva lo último bueno
 });
 
 test('XCL: Forgejo con desafío de Cloudflare o sin token queda omitido: se suma lo último bueno y la fecha general avanza', async () => {
@@ -225,11 +237,12 @@ test('el snapshot versionado trae las partes de XCL y la suma coincide', () => {
 
 test('Actividad: PRs de Forgejo de todos los repos, mezclados con GitHub, por fecha y sin repetir', async () => {
   const cfg = { stars: [], prs: [], author: 'me', activity: true, forgejo: { base: 'https://fj.example', stars: [], prs: ['o/r'], author: 'me' } };
-  const mio = (n, t, at, repo) => ({ number: n, title: t, user: { login: 'me' }, repository: { full_name: repo }, pull_request: { merged: true, merged_at: at } });
+  const mio = (n, t, at) => ({ number: n, title: t, user: { login: 'me' }, pull_request: { merged: true, merged_at: at } });
   const fj = async (url) => {
+    if (url.includes('/api/v1/repos/search')) return repoList('amigo/app', 'o/r');
     if (/\/api\/v1\/repos\/[^/]+\/[^/?]+$/.test(url)) return reply(200, { private: false, stars_count: 0 });
-    if (url.includes('/repos/issues/search')) return reply(200, [mio(4, 'otro repo', '2026-12-03T00:00:00Z', 'amigo/app'), mio(1, 'en o/r', '2026-12-01T00:00:00Z', 'o/r')]);
-    if (url.startsWith('https://fj.example') && url.includes('/issues?')) return reply(200, [{ ...mio(1, 'en o/r', '2026-12-01T00:00:00Z', 'o/r') }], { 'x-total-count': '1' });
+    if (url.includes('/repos/amigo/app/issues?')) return reply(200, [mio(4, 'otro repo', '2026-12-03T00:00:00Z')], { 'x-total-count': '1' });
+    if (url.includes('/repos/o/r/issues?')) return reply(200, [mio(1, 'en o/r', '2026-12-01T00:00:00Z')], { 'x-total-count': '1' });
     return null;
   };
   const gh = async (url) => (url.includes('/search/issues?per_page=100') ? reply(200, { total_count: 1, incomplete_results: false, items: [
@@ -249,32 +262,71 @@ test('Actividad: si la búsqueda global de Forgejo falla, no baja la lista (qued
     { repo: 'amigo/app', number: 4, title: 'x', mergedAt: '2026-12-03T00:00:00Z', url: 'https://fj.example/amigo/app/pulls/4' },
     { repo: 'o/r', number: 1, title: 'y', mergedAt: '2026-12-01T00:00:00Z', url: 'https://fj.example/o/r/pulls/1' }
   ] } };
-  const fj = async (url) => (url.includes('/repos/issues/search') ? reply(500, {}) : url.includes('/issues?') ? reply(200, [], { 'x-total-count': '0' }) : null);
+  const fj = async (url) => (url.includes('/api/v1/repos/search') ? reply(500, {}) : url.includes('/issues?') ? reply(200, [], { 'x-total-count': '0' }) : null);
   const r = await collect({ config: cfg, previous: previo, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(fj) });
   assert.deepEqual(r.data.activity.items.map((i) => `${i.repo}#${i.number}`), ['o/r#1', 'amigo/app#4']);
   assert.equal(r.data.fetchedAt, T0); // un fallo real no adelanta la fecha general
 });
 
-test('Actividad: un repo privado (o que no se puede confirmar público) de Forgejo no llega al snapshot', async () => {
+test('Actividad: un repo privado (o que no se puede confirmar público) de Forgejo no se consulta ni llega al snapshot', async () => {
   const cfg = { stars: [], prs: [], author: 'me', activity: false, forgejo: { base: 'https://fj.example', stars: [], prs: ['o/r'], author: 'me' } };
-  const mio = (n, t, repo) => ({ number: n, title: t, user: { login: 'me' }, repository: { full_name: repo }, pull_request: { merged: true, merged_at: '2026-12-03T00:00:00Z' } });
+  const mio = (n, t) => ({ number: n, title: t, user: { login: 'me' }, pull_request: { merged: true, merged_at: '2026-12-03T00:00:00Z' } });
+  const pedidos = [];
   const fj = async (url) => {
-    if (url.endsWith('/api/v1/repos/acme/interno')) return reply(200, { private: true });
-    if (url.endsWith('/api/v1/repos/acme/dudoso')) return reply(200, {});
-    if (url.endsWith('/api/v1/repos/acme/abierto')) return reply(200, { private: false });
-    if (url.includes('/repos/issues/search')) return reply(200, [mio(1, 'Parche del cliente ACME (confidencial)', 'acme/interno'), mio(2, 'sin dato', 'acme/dudoso'), mio(3, 'público', 'acme/abierto')]);
+    pedidos.push(url);
+    if (url.includes('/api/v1/repos/search')) return repoList({ full_name: 'acme/interno', private: true }, { full_name: 'acme/dudoso' }, 'acme/abierto');
+    if (url.includes('/repos/acme/abierto/issues?')) return reply(200, [mio(3, 'público')], { 'x-total-count': '1' });
+    if (url.includes('/repos/acme/') && url.includes('/issues?')) return reply(200, [mio(1, 'Parche del cliente ACME (confidencial)')], { 'x-total-count': '1' });
     if (url.includes('/issues?')) return reply(200, [], { 'x-total-count': '0' });
     return null;
   };
   const r = await collect({ config: cfg, previous: null, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(fj) });
   assert.deepEqual(r.data.activity.items.map((i) => i.repo), ['acme/abierto']);
   assert.ok(!JSON.stringify(r.data).includes('ACME'));
+  assert.ok(!pedidos.some((u) => u.includes('acme/interno') || u.includes('acme/dudoso')), 'no se consultan los repos no públicos');
+});
+
+test('Actividad: Forgejo se consulta repo por repo con created_by (la búsqueda global no filtra por autor) y solo entran los PRs del autor', async () => {
+  const cfg = { stars: [], prs: [], author: 'me', activity: false, forgejo: { base: 'https://fj.example', stars: [], prs: ['o/r'], author: 'me' } };
+  const todos = [
+    { number: 1, title: 'mío', user: { login: 'me' }, pull_request: { merged: true, merged_at: '2026-12-01T00:00:00Z' } },
+    { number: 2, title: 'de otra persona', user: { login: 'otro' }, pull_request: { merged: true, merged_at: '2026-12-02T00:00:00Z' } }
+  ];
+  const pedidos = [];
+  // un server que respeta created_by, como /repos/{repo}/issues
+  const fj = async (url) => {
+    pedidos.push(url);
+    if (url.includes('/api/v1/repos/search')) return repoList('o/r', 'amigo/app');
+    if (url.includes('/issues?')) {
+      const autor = new URL(url).searchParams.get('created_by');
+      const lista = url.includes('/repos/o/r/') ? todos.filter((i) => i.user.login === autor) : [];
+      return reply(200, lista, { 'x-total-count': String(lista.length) });
+    }
+    return null;
+  };
+  const r = await collect({ config: cfg, previous: null, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(fj) });
+  assert.deepEqual(r.data.activity.items.map((i) => `${i.repo}#${i.number}`), ['o/r#1']);
+  assert.equal(r.failures, 0);
+  assert.ok(!pedidos.some((u) => u.includes('/repos/issues/search')), 'no usa la búsqueda global');
+  assert.ok(pedidos.filter((u) => u.includes('/issues?')).every((u) => new URL(u).searchParams.get('created_by') === 'me'));
+  assert.ok(pedidos.some((u) => u.includes('/repos/amigo/app/issues?')), 'recorre todos los repos públicos');
+});
+
+test('Actividad: si un repo de Forgejo devuelve PRs de otra persona (filtro ignorado), es fallo y se conserva lo anterior', async () => {
+  const cfg = { stars: [], prs: [], author: 'me', activity: false, forgejo: { base: 'https://fj.example', stars: [], prs: ['o/r'], author: 'me' } };
+  const ajeno = { number: 9, title: 'ajeno', user: { login: 'otro' }, pull_request: { merged: true, merged_at: '2026-12-01T00:00:00Z' } };
+  const previo = { fetchedAt: T0, stars: {}, prs: {}, activity: { total: 1, fetchedAt: T0, items: [{ repo: 'o/r', number: 1, title: 'y', mergedAt: '2026-12-01T00:00:00Z', url: 'https://fj.example/o/r/pulls/1' }] } };
+  const fj = async (url) => (url.includes('/api/v1/repos/search') ? repoList('o/r', 'x/y') : url.includes('/repos/x/y/issues?') ? reply(200, [ajeno], { 'x-total-count': '1' }) : url.includes('/issues?') ? reply(200, [], { 'x-total-count': '0' }) : null);
+  const r = await collect({ config: cfg, previous: previo, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(fj) });
+  assert.ok(!r.data.activity.items.some((i) => i.number === 9));
+  assert.equal(r.failures, 1);
+  assert.equal(r.data.fetchedAt, T0);
 });
 
 test('Actividad: título o repo bloqueado de Forgejo pasa por la misma lista de bloqueo que GitHub', async () => {
   const cfg = { stars: [], prs: [], author: 'me', activity: false, exclude: ['o/r#5'], forgejo: { base: 'https://fj.example', stars: [], prs: ['o/r'], author: 'me' } };
-  const mio = (n) => ({ number: n, title: `Area: t${n}`, user: { login: 'me' }, repository: { full_name: 'o/r' }, pull_request: { merged: true, merged_at: `2026-12-0${n}T00:00:00Z` } });
-  const fj = async (url) => (url.endsWith('/api/v1/repos/o/r') ? reply(200, { private: false }) : url.includes('/repos/issues/search') ? reply(200, [mio(5), mio(6)]) : url.includes('/issues?') ? reply(200, [], { 'x-total-count': '0' }) : null);
+  const mio = (n) => ({ number: n, title: `Area: t${n}`, user: { login: 'me' }, pull_request: { merged: true, merged_at: `2026-12-0${n}T00:00:00Z` } });
+  const fj = async (url) => (url.includes('/api/v1/repos/search') ? repoList('o/r') : url.endsWith('/api/v1/repos/o/r') ? reply(200, { private: false }) : url.includes('/issues?') ? reply(200, [mio(5), mio(6)], { 'x-total-count': '2' }) : null);
   const r = await collect({ config: cfg, previous: null, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(fj) });
   assert.deepEqual(r.data.activity.items.map((i) => i.number), [6]);
 });
