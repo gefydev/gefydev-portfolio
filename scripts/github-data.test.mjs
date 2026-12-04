@@ -435,3 +435,55 @@ test('XCL: 451 de GitHub sin valor guardado es un fallo (no «omitido»), sin re
   assert.equal(r.data.prs['xcl/xcl'], undefined);
   assert.equal(r.data.fetchedAt, null);
 });
+
+test('Privacidad: si lo único guardado era de un repo que pasó a privado, la actividad queda vacía (no se conserva sin filtrar)', async () => {
+  const cfg = { stars: [], prs: [], author: 'me', activity: false, forgejo: { base: 'https://fj.example', stars: [], prs: ['sec/ret'], author: 'me' } };
+  const previo = { fetchedAt: T0, stars: {}, prs: {}, activity: { total: 1, fetchedAt: T0, items: [itemF('sec/ret', 1, 'Secreto')] } };
+  const fj = async (url) => (url.includes('/api/v1/repos/search') ? repoList('o/r') : url.endsWith('/api/v1/repos/sec/ret') ? reply(200, { private: true }) : url.includes('/issues?') ? reply(200, [], { 'x-total-count': '0' }) : null);
+  const r = await collect({ config: cfg, previous: previo, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(fj) });
+  assert.ok(!JSON.stringify(r.data).includes('Secreto'));
+  assert.deepEqual(r.data.activity?.items ?? [], []);
+});
+
+test('Privacidad: si el detalle del repo dice privado y la lista todavía dice público, prevalece privado (no se piden sus PRs ni se publican)', async () => {
+  const cfg = { stars: [], prs: [], author: 'me', activity: false, forgejo: { base: 'https://fj.example', stars: [], prs: ['sec/ret'], author: 'me' } };
+  const pedidos = [];
+  const fj = async (url) => {
+    pedidos.push(url);
+    if (url.includes('/api/v1/repos/search')) return repoList('sec/ret'); // lista desactualizada: lo marca público
+    if (url.endsWith('/api/v1/repos/sec/ret')) return reply(200, { private: true });
+    if (url.includes('/issues?')) return reply(200, [{ number: 1, title: 'Secreto', user: { login: 'me' }, pull_request: { merged: true, merged_at: '2026-12-01T00:00:00Z' } }], { 'x-total-count': '1' });
+    return null;
+  };
+  const r = await collect({ config: cfg, previous: null, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(fj) });
+  assert.ok(!pedidos.some((u) => u.includes('/repos/sec/ret/issues')));
+  assert.ok(!JSON.stringify(r.data).includes('Secreto'));
+});
+
+test('XCL: 451 con estrellas de respaldo pero sin PRs y Forgejo privado: no se restauran las estrellas privadas ni se cuenta omitido', async () => {
+  const logs = [];
+  const previo = { fetchedAt: T0, stars: { 'xcl/xcl': { value: 8628, fetchedAt: T0, parts: { github: { value: 8625, fetchedAt: T0 }, forgejo: { value: 3, fetchedAt: T0 } } } }, prs: {} };
+  const gh = async (url) => (url.includes('/repos/xcl-dev/xcl') || url.includes('/search/') ? reply(451, {}) : null);
+  const fj = async (url) => (url.includes('/api/v1/repos/search') ? repoList() : url.endsWith('/api/v1/repos/xcl/xcl') ? reply(200, { private: true, stars_count: 3 }) : null);
+  const r = await collect({ config: xcl, previous: previo, forgejoToken: 'tok', now, log: (m) => logs.push(m), fetchImpl: juntos(gh, fj) });
+  assert.ok(!logs.some((l) => /xcl-dev\/xcl \(GitHub\): omitido/.test(l)), 'el 451 de GitHub no es omitido sin respaldo de las dos partes');
+  assert.equal(r.failures, 1);
+  assert.equal(r.data.stars['xcl/xcl'].value, 8625);
+  assert.equal(r.data.stars['xcl/xcl'].parts.forgejo.value, 0);
+});
+
+test('Paginación: exactamente 500 repos con X-Total-Count 500 es lectura completa', async () => {
+  const cfg = { stars: [], prs: [], author: 'me', activity: false, forgejo: { base: 'https://fj.example', stars: [], prs: ['o/r'], author: 'me' } };
+  const pagina = Array.from({ length: 50 }, (_, i) => ({ full_name: `a/r${i}`, private: false }));
+  const fj = async (url) => {
+    if (url.includes('/api/v1/repos/search')) {
+      const n = Number(new URL(url).searchParams.get('page'));
+      return reply(200, { ok: true, data: pagina.map((r) => ({ ...r, full_name: `${r.full_name}p${n}` })) }, { 'x-total-count': '500' });
+    }
+    if (url.endsWith('/api/v1/repos/o/r')) return reply(200, { private: false });
+    if (url.includes('/issues?')) return reply(200, [], { 'x-total-count': '0' });
+    return null;
+  };
+  const r = await collect({ config: cfg, previous: null, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(fj) });
+  assert.equal(r.failures, 0);
+});
