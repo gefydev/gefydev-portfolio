@@ -15,7 +15,7 @@ export function buildActivity(activity, { recent = 20 } = {}) {
   const ranked = [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   // color propio para los dos repos con más PRs; el resto, "otros"
   const colorOf = new Map(ranked.slice(0, 2).map(([repo], i) => [repo, i + 1]));
-  const cells = items.map((p) => ({ ...p, area: areaOf(p.title) || (p.hidden ? p.title || null : null), color: colorOf.get(p.repo) ?? 3, url: `https://github.com/${p.repo}/pull/${p.number}` }));
+  const cells = items.map((p) => ({ ...p, area: areaOf(p.title) || (p.hidden ? p.title || null : null), color: colorOf.get(p.repo) ?? 3, url: p.url || `https://github.com/${p.repo}/pull/${p.number}` }));
   const legend = ranked.slice(0, 2).map(([repo, n], i) => ({ repo, n, color: i + 1 }));
   const rest = items.length - legend.reduce((a, l) => a + l.n, 0);
   if (rest) legend.push({ repo: null, n: rest, color: 3 });
