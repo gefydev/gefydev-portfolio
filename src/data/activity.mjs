@@ -16,8 +16,10 @@ export function buildActivity(activity, { recent = 20 } = {}) {
   // color propio para los dos repos con más PRs; el resto, "otros"
   const colorOf = new Map(ranked.slice(0, 2).map(([repo], i) => [repo, i + 1]));
   // de dónde viene cada PR (por su link): GitHub o Forgejo
-  const sourceOf = (url) => (!url || String(url).startsWith('https://github.com/') ? 'github' : 'forgejo');
-  const cells = items.map((p) => ({ ...p, source: sourceOf(p.url), area: areaOf(p.title) || (p.hidden ? p.title || null : null), color: colorOf.get(p.repo) ?? 3, url: p.url || `https://github.com/${p.repo}/pull/${p.number}` }));
+  const sourceOf = (p) => p.source || (!p.url || String(p.url).startsWith('https://github.com/') ? 'github' : 'forgejo');
+  // `url: null` = sin link (no hay página que ande); sin el campo, el PR de GitHub de siempre
+  const linkOf = (p) => ('url' in p ? p.url || null : `https://github.com/${p.repo}/pull/${p.number}`);
+  const cells = items.map((p) => ({ ...p, source: sourceOf(p), area: areaOf(p.title) || (p.hidden ? p.title || null : null), color: colorOf.get(p.repo) ?? 3, url: linkOf(p) }));
   const legend = ranked.slice(0, 2).map(([repo, n], i) => ({ repo, n, color: i + 1 }));
   const rest = items.length - legend.reduce((a, l) => a + l.n, 0);
   if (rest) legend.push({ repo: null, n: rest, color: 3 });

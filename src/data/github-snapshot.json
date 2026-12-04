@@ -1,33 +1,33 @@
 {
-  "fetchedAt": "2026-12-04T05:59:53.104Z",
+  "fetchedAt": "2026-12-04T06:05:28.572Z",
   "stars": {
     "gefydev/spotifust": {
       "value": 39,
-      "fetchedAt": "2026-12-04T05:59:53.104Z"
+      "fetchedAt": "2026-12-04T06:05:28.572Z"
     },
     "gefydev/ComiDolar": {
       "value": 3,
-      "fetchedAt": "2026-12-04T05:59:53.104Z"
+      "fetchedAt": "2026-12-04T06:05:28.572Z"
     },
     "gefydev/genacleaner": {
       "value": 0,
-      "fetchedAt": "2026-12-04T05:59:53.104Z"
+      "fetchedAt": "2026-12-04T06:05:28.572Z"
     },
     "gefydev/412": {
       "value": 0,
-      "fetchedAt": "2026-12-04T05:59:53.104Z"
+      "fetchedAt": "2026-12-04T06:05:28.572Z"
     },
     "gefydev/BlackMaps-Website": {
       "value": 1,
-      "fetchedAt": "2026-12-04T05:59:53.104Z"
+      "fetchedAt": "2026-12-04T06:05:28.572Z"
     },
     "REVENGE977/stremio-enhanced": {
       "value": 919,
-      "fetchedAt": "2026-12-04T05:59:53.104Z"
+      "fetchedAt": "2026-12-04T06:05:28.572Z"
     },
     "xcl/xcl": {
       "value": 8625,
-      "fetchedAt": "2026-12-04T05:59:54.022Z",
+      "fetchedAt": "2026-12-04T06:05:31.320Z",
       "parts": {
         "github": {
           "value": 8625,
@@ -35,7 +35,7 @@
         },
         "forgejo": {
           "value": 0,
-          "fetchedAt": "2026-12-04T05:59:54.022Z",
+          "fetchedAt": "2026-12-04T06:05:31.320Z",
           "source": "https://git.xcl.st"
         }
       }
@@ -45,12 +45,12 @@
     "REVENGE977/stremio-enhanced": {
       "total": 10,
       "merged": 8,
-      "fetchedAt": "2026-12-04T05:59:53.104Z"
+      "fetchedAt": "2026-12-04T06:05:28.572Z"
     },
     "xcl/xcl": {
       "total": 43,
       "merged": 35,
-      "fetchedAt": "2026-12-04T05:59:54.022Z",
+      "fetchedAt": "2026-12-04T06:05:31.320Z",
       "parts": {
         "github": {
           "total": 43,
@@ -60,7 +60,7 @@
         "forgejo": {
           "total": 0,
           "merged": 0,
-          "fetchedAt": "2026-12-04T05:59:54.022Z",
+          "fetchedAt": "2026-12-04T06:05:31.320Z",
           "source": "https://git.xcl.st"
         }
       }
@@ -73,314 +73,360 @@
         "repo": "florian-lefebvre/astro-loading-indicator",
         "number": 15,
         "title": "chore(deps): update astro to version 5",
-        "mergedAt": "2024-12-09T13:33:39Z"
+        "mergedAt": "2024-12-09T13:33:39Z",
+        "source": "github"
       },
       {
         "repo": "Fxy6969/Stremio-Glass-Theme",
         "number": 45,
         "title": "fix: remove conflicting opacity on player menu layer",
-        "mergedAt": "2026-05-19T21:14:35Z"
+        "mergedAt": "2026-05-19T21:14:35Z",
+        "source": "github"
       },
       {
         "repo": "REVENGE977/stremio-enhanced",
         "number": 101,
         "title": "feat: add automatic server.js update checking at startup",
-        "mergedAt": "2026-06-26T08:10:44Z"
+        "mergedAt": "2026-06-26T08:10:44Z",
+        "source": "github"
       },
       {
         "repo": "REVENGE977/stremio-enhanced-registry",
         "number": 36,
         "title": "Add plugin: AniListSync (AniList auto-scrobbler)",
-        "mergedAt": "2026-09-17T18:03:37Z"
+        "mergedAt": "2026-09-17T18:03:37Z",
+        "source": "github"
       },
       {
         "repo": "REVENGE977/stremio-enhanced",
         "number": 130,
         "title": "feat: add option to auto-kill Stremio Service on exit (closes #125)",
-        "mergedAt": "2026-10-26T15:22:44Z"
+        "mergedAt": "2026-10-26T15:22:44Z",
+        "source": "github"
       },
       {
         "repo": "REVENGE977/stremio-enhanced",
         "number": 121,
         "title": "feat: add toggle all plugins button (#104)",
-        "mergedAt": "2026-10-26T15:24:32Z"
+        "mergedAt": "2026-10-26T15:24:32Z",
+        "source": "github"
       },
       {
         "repo": "REVENGE977/stremio-enhanced",
         "number": 119,
         "title": "feat: now stremio enhanced sends subtitle tracks to external players (#113)",
-        "mergedAt": "2026-10-26T15:27:42Z"
+        "mergedAt": "2026-10-26T15:27:42Z",
+        "source": "github"
       },
       {
         "repo": "REVENGE977/stremio-enhanced",
         "number": 118,
         "title": "feat: added persistency to window state via localStorage (#60)",
-        "mergedAt": "2026-10-26T15:34:39Z"
+        "mergedAt": "2026-10-26T15:34:39Z",
+        "source": "github"
       },
       {
         "repo": "REVENGE977/stremio-enhanced",
         "number": 117,
         "title": "perf: optimized subtitle loading logic to make it faster (#103)",
-        "mergedAt": "2026-10-26T15:40:01Z"
+        "mergedAt": "2026-10-26T15:40:01Z",
+        "source": "github"
       },
       {
         "repo": "REVENGE977/stremio-enhanced",
         "number": 116,
         "title": "feat: added SSA and ASS subtitle codec support (#107)",
-        "mergedAt": "2026-10-26T15:43:04Z"
+        "mergedAt": "2026-10-26T15:43:04Z",
+        "source": "github"
       },
       {
         "repo": "REVENGE977/stremio-enhanced",
         "number": 115,
         "title": "fix: added volume persistency through sessions (#111)",
-        "mergedAt": "2026-10-26T15:46:17Z"
+        "mergedAt": "2026-10-26T15:46:17Z",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 47,
         "title": "XNetworking: read CERT_CHAIN_CONTEXT at its real offsets",
         "mergedAt": "2026-11-22T21:41:50Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/47"
+        "url": "https://web.archive.org/web/20261201232637/https://github.com/xcl-dev/xcl/pull/47",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 48,
         "title": "Config: the Series S title memory for every Series S spelling",
         "mergedAt": "2026-11-22T21:41:50Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/48"
+        "url": "https://web.archive.org/web/20261201232635/https://github.com/xcl-dev/xcl/pull/48",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 49,
         "title": "VFS: a console drive mount leaves the PC's own folders on that drive",
         "mergedAt": "2026-11-22T22:31:13Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/49"
+        "url": "https://web.archive.org/web/20261201232633/https://github.com/xcl-dev/xcl/pull/49",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 52,
         "title": "MicrosoftGame.config: attribute values with their character references replaced",
         "mergedAt": "2026-11-22T22:40:51Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/52"
+        "url": "https://web.archive.org/web/20261201232627/https://github.com/xcl-dev/xcl/pull/52",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 55,
         "title": "Game saves: names Windows does not keep as file names stay intact",
         "mergedAt": "2026-11-23T09:44:40Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/55"
+        "url": "https://web.archive.org/web/20261201232620/https://github.com/xcl-dev/xcl/pull/55",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 53,
         "title": "XAsync: cancellation is the provider's to do",
         "mergedAt": "2026-11-23T09:44:41Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/53"
+        "url": "https://web.archive.org/web/20261201232625/https://github.com/xcl-dev/xcl/pull/53",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 54,
         "title": "Task queues: terminating cancels delayed callbacks before the termination callback",
         "mergedAt": "2026-11-23T09:44:41Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/54"
+        "url": "https://web.archive.org/web/20261201232623/https://github.com/xcl-dev/xcl/pull/54",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 56,
         "title": "XAsync: a failing Begin fails the call, and E_PENDING does not complete",
         "mergedAt": "2026-11-23T09:44:41Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/56"
+        "url": null,
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 57,
         "title": "Task queues: a terminated queue takes no new work",
         "mergedAt": "2026-11-23T09:44:41Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/57"
+        "url": "https://web.archive.org/web/20261201232616/https://github.com/xcl-dev/xcl/pull/57",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 58,
         "title": "VFS: moves through MoveFileWithProgressW are redirected too",
         "mergedAt": "2026-11-23T09:44:41Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/58"
+        "url": "https://web.archive.org/web/20261201232614/https://github.com/xcl-dev/xcl/pull/58",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 59,
         "title": "VFS: CopyFileW is redirected too",
         "mergedAt": "2026-11-23T09:44:41Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/59"
+        "url": "https://web.archive.org/web/20261201232612/https://github.com/xcl-dev/xcl/pull/59",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 60,
         "title": "VFS: ReplaceFileW is redirected",
         "mergedAt": "2026-11-23T09:44:41Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/60"
+        "url": "https://web.archive.org/web/20261201232610/https://github.com/xcl-dev/xcl/pull/60",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 62,
         "title": "MicrosoftGame.config: commented-out entries are not the game's",
         "mergedAt": "2026-11-23T10:20:31Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/62"
+        "url": "https://web.archive.org/web/20261201232605/https://github.com/xcl-dev/xcl/pull/62",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 63,
         "title": "MicrosoftGame.config settings: comments skipped, UTF-16 BE read",
         "mergedAt": "2026-11-23T10:20:31Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/63"
+        "url": "https://web.archive.org/web/20261201232603/https://github.com/xcl-dev/xcl/pull/63",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 64,
         "title": "VFS: FindFirstFileExW with FindExSearchLimitToDirectories is listed too",
         "mergedAt": "2026-11-23T10:20:31Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/64"
+        "url": "https://web.archive.org/web/20261201232601/https://github.com/xcl-dev/xcl/pull/64",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 65,
         "title": "XUserGetGamertag: components as XUserGamertagComponent documents them",
         "mergedAt": "2026-11-23T10:20:31Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/65"
+        "url": "https://web.archive.org/web/20261201232559/https://github.com/xcl-dev/xcl/pull/65",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 66,
         "title": "XSystemGetConsoleId: the console id in its documented format",
         "mergedAt": "2026-11-23T10:20:31Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/66"
+        "url": "https://web.archive.org/web/20261201232557/https://github.com/xcl-dev/xcl/pull/66",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 78,
         "title": "Tests: a console compute shader through the D3D12.X PSO hook, dispatched and read back",
         "mergedAt": "2026-11-23T10:29:16Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/78"
+        "url": "https://web.archive.org/web/20261201232530/https://github.com/xcl-dev/xcl/pull/78",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 115,
         "title": "xcl run: say what the PC is missing before the game starts",
         "mergedAt": "2026-11-23T14:13:38Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/115"
+        "url": "https://web.archive.org/web/20261201232407/https://github.com/xcl-dev/xcl/pull/115",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 116,
         "title": "Issue templates: a game report form that asks for report.json and xcl.log",
         "mergedAt": "2026-11-23T14:13:38Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/116"
+        "url": "https://web.archive.org/web/20261201232405/https://github.com/xcl-dev/xcl/pull/116",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 117,
         "title": "recomp: cube T#s are cube arrays – the face coordinate's slice is sampled",
         "mergedAt": "2026-11-23T14:13:38Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/117"
+        "url": "https://web.archive.org/web/20261201232404/https://github.com/xcl-dev/xcl/pull/117",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 121,
         "title": "D3D12.X: queue #18 before the layout is known writes 8 bytes",
         "mergedAt": "2026-11-23T14:13:38Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/121"
+        "url": "https://web.archive.org/web/20261201232355/https://github.com/xcl-dev/xcl/pull/121",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 122,
         "title": "D3D12.X: video-memory arenas never overlap",
         "mergedAt": "2026-11-23T14:13:38Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/122"
+        "url": "https://web.archive.org/web/20261201232353/https://github.com/xcl-dev/xcl/pull/122",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 123,
         "title": "recomp: memory window from the full 64-bit address (carry out of the low dword)",
         "mergedAt": "2026-11-23T14:13:38Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/123"
+        "url": "https://web.archive.org/web/20261201232351/https://github.com/xcl-dev/xcl/pull/123",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 771,
         "title": "README: point the Discord invite at discord.gg/xcl",
         "mergedAt": "2026-11-24T05:06:53Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/771"
+        "url": "https://web.archive.org/web/20261201230100/https://github.com/xcl-dev/xcl/pull/771",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 1745,
         "title": "Recompiler: a per-lane form for the direct DXIL backend (XCL_PER_LANE)",
         "mergedAt": "2026-11-24T21:10:43Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/1745"
+        "url": "https://web.archive.org/web/20261201222337/https://github.com/xcl-dev/xcl/pull/1745",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 1876,
         "title": "Recompiler: a float v_cmpx through #1426's lowering keeps lanes outside EXEC out",
         "mergedAt": "2026-11-24T23:43:55Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/1876"
+        "url": "https://web.archive.org/web/20261201221804/https://github.com/xcl-dev/xcl/pull/1876",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 2310,
         "title": "Config: an alias pattern with several '*' matches its DLLs",
         "mergedAt": "2026-11-25T16:15:16Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/2310"
+        "url": "https://web.archive.org/web/20261201220014/https://github.com/xcl-dev/xcl/pull/2310",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 2311,
         "title": "Config: device_type in xcl.toml names the Series S in every spelling",
         "mergedAt": "2026-11-25T16:15:36Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/2311"
+        "url": "https://web.archive.org/web/20261201220012/https://github.com/xcl-dev/xcl/pull/2311",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 2312,
         "title": "XCL_NETWORK=0: GetAddrInfoExW answers local names like getaddrinfo does",
         "mergedAt": "2026-11-25T16:15:58Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/2312"
+        "url": "https://web.archive.org/web/20261201220010/https://github.com/xcl-dev/xcl/pull/2312",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 2346,
         "title": "Recompiler: emit globallycoherent on compute memory windows only when needed",
         "mergedAt": "2026-11-25T16:16:40Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/2346"
+        "url": "https://web.archive.org/web/20261201215853/https://github.com/xcl-dev/xcl/pull/2346",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 2074,
         "title": "Recompiler: a bridged mask write in the split form meets no barrier",
         "mergedAt": "2026-11-25T16:42:42Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/2074"
+        "url": "https://web.archive.org/web/20261201220916/https://github.com/xcl-dev/xcl/pull/2074",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 2314,
         "title": "README: the switches for how a title runs",
         "mergedAt": "2026-11-25T18:21:22Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/2314"
+        "url": "https://web.archive.org/web/20261201220005/https://github.com/xcl-dev/xcl/pull/2314",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 2313,
         "title": "README: the switches for a bug report's diagnostics",
         "mergedAt": "2026-11-25T21:36:25Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/2313"
+        "url": "https://web.archive.org/web/20261201220008/https://github.com/xcl-dev/xcl/pull/2313",
+        "source": "github"
       },
       {
         "repo": "xcl/xcl",
         "number": 174,
         "title": "DXC: compute programs are linked with their memory accessors (window switches no longer dominate DXC time)",
         "mergedAt": "2026-11-25T23:01:59Z",
-        "url": "https://git.xcl.st/xcl/xcl/pulls/174"
+        "url": "https://web.archive.org/web/20261201232159/https://github.com/xcl-dev/xcl/pull/174",
+        "source": "github"
       }
     ],
-    "fetchedAt": "2026-12-04T05:59:53.104Z"
+    "fetchedAt": "2026-12-04T06:05:28.572Z"
   }
 }

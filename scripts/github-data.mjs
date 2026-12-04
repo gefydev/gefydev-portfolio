@@ -29,7 +29,8 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
       number: it.number,
       title: String(it.title || '').slice(0, 200),
       mergedAt: it.pull_request.merged_at,
-      url: `${base}/${repo}/pulls/${it.number}`
+      url: `${base}/${repo}/pulls/${it.number}`,
+      source: 'forgejo'
     });
   if (!fj?.base) return { data: out, calls: 0, failures: 0, skipped: 0, live };
   const base = String(fj.base).replace(/\/+$/, '');
@@ -120,7 +121,18 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
       for (const it of found) {
         if (!it?.pull_request || !it?.repository?.full_name || String(it.user?.login || '').toLowerCase() !== author) throw new Error('el filtro por autor no se respetó');
       }
-      for (const it of found) if (it.pull_request.merged === true && it.pull_request.merged_at) addActivity(it.repository.full_name, it);
+      // el snapshot vive en un repo público: solo entran PRs de repos que Forgejo declara públicos (private === false).
+      // Si no se puede confirmar, el PR queda afuera y la corrida cuenta como fallo (no avanza la fecha general).
+      const publico = new Map();
+      for (const it of found) {
+        if (!(it.pull_request.merged === true && it.pull_request.merged_at)) continue;
+        const full = it.repository.full_name;
+        if (!publico.has(full)) {
+          const meta = await (await get(`/api/v1/repos/${full}`)).json();
+          publico.set(full, meta?.private === false);
+        }
+        if (publico.get(full)) addActivity(full, it);
+      }
     });
   }
   if (live.activity.size) out.activity = [...live.activity.values()];
@@ -139,6 +151,7 @@ export async function collectEspejo({ config, previous, fetchImpl = fetch, now =
   const at = now().toISOString();
   const out = { stars: {}, prs: {}, items: [] };
   let calls = 0;
+  let failures = 0;
 
   async function get(path) {
     calls += 1;
@@ -183,13 +196,27 @@ export async function collectEspejo({ config, previous, fetchImpl = fetch, now =
         log(`[github-data] PRs en ${gh} (GitHub): ${error.message}; se usa el último valor bueno`);
       }
     }
-    const fjStars = live?.stars?.[key] ?? part(prevStars, 'forgejo') ?? { value: 0, fetchedAt: null };
-    const fjPrs = live?.prs?.[key] ?? part(prevPrs, 'forgejo') ?? { total: 0, merged: 0, fetchedAt: null };
+    // sin ningún valor bueno de GitHub (ni leído ni guardado) la suma sería falsa: cuenta como fallo
+    if (!ghStars || !ghPrs) {
+      failures += 1;
+      log(`[github-data] ${gh}: GitHub no respondió y no hay valor guardado; la fecha general no avanza`);
+    }
+    // igual que en GitHub: 0 de golpe sobre un valor bueno es un error de lectura y se conserva el último valor
+    const keep = (liveVal, prevVal, fields, label) => {
+      if (!liveVal) return prevVal ?? null;
+      if (prevVal && fields.every((k) => liveVal[k] === 0) && fields.some((k) => prevVal[k] > 0)) {
+        log(`[github-data] ${label} (Forgejo): 0 sobre un valor bueno; se conserva el último valor`);
+        return prevVal;
+      }
+      return liveVal;
+    };
+    const fjStars = keep(live?.stars?.[key], part(prevStars, 'forgejo'), ['value'], `stars de ${key}`) ?? { value: 0, fetchedAt: null };
+    const fjPrs = keep(live?.prs?.[key], part(prevPrs, 'forgejo'), ['total', 'merged'], `PRs en ${key}`) ?? { total: 0, merged: 0, fetchedAt: null };
     const newest = (...xs) => xs.map((x) => x?.fetchedAt).filter(Boolean).sort().pop() ?? at;
     out.stars[key] = { value: (ghStars?.value ?? 0) + fjStars.value, fetchedAt: newest(ghStars, fjStars), parts: { github: ghStars, forgejo: fjStars } };
     out.prs[key] = { total: (ghPrs?.total ?? 0) + fjPrs.total, merged: (ghPrs?.merged ?? 0) + fjPrs.merged, fetchedAt: newest(ghPrs, fjPrs), parts: { github: ghPrs, forgejo: fjPrs } };
   }
-  return { data: out, calls };
+  return { data: out, calls, failures };
 }
 
 export async function collect({ config, previous, token, forgejoToken, fetchImpl = fetch, now = () => new Date(), log = console.log, timeoutMs = 8000 }) {
@@ -286,30 +313,46 @@ export async function collect({ config, previous, token, forgejoToken, fetchImpl
       Object.assign(out.stars, espejo.data.stars);
       Object.assign(out.prs, espejo.data.prs);
       calls += espejo.calls;
+      failures += espejo.failures;
     }
-    // La actividad de GitHub ya no trae XCL: se conserva la historica del snapshot y se suman
-    // los PRs de Forgejo, sin repetir por numero.
-    const carried = (previous?.activity?.items || []).filter((i) => i?.url && String(i.url).startsWith(String(config.forgejo.base).replace(/\/+$/, '')));
-    // los PRs de GitHub del repo espejo (xcl-dev/xcl) cuentan como del repo de Forgejo (xcl/xcl)
+    // Cada PR lleva su origen (`source`: de dónde vino el dato) y un link que tiene que andar:
+    // - Forgejo leído hoy: link a su PR en Forgejo.
+    // - GitHub leído hoy: link a GitHub (los del repo espejo se muestran con el nombre del repo de Forgejo).
+    // - GitHub histórico de un repo que hoy no responde (HTTP 451): sigue como `github`, con la copia archivada
+    //   como link o sin link (`url: null`). Un PR viejo con link a Forgejo sin `source` es de GitHub (Forgejo no
+    //   tiene esos PRs) y pierde ese link.
+    const baseUrl = String(config.forgejo.base).replace(/\/+$/, '');
     const alias = Object.fromEntries(Object.entries(config.forgejo.github || {}).map(([k, gh]) => [gh, k]));
-    const fromGithub = (out.activity?.items || []).map((i) => (alias[i.repo] ? { ...i, repo: alias[i.repo], url: i.url || `https://github.com/${i.repo}/pull/${i.number}` } : i));
-    const merged = [...(forgejo.data.activity || []), ...carried, ...fromGithub];
+    const mirrors = new Set(Object.keys(config.forgejo.github || {}));
+    const normalize = (i) => {
+      if (!i) return null;
+      if (i.source) return i;
+      if (i.url && String(i.url).startsWith(baseUrl)) return { ...i, source: 'github', url: null };
+      if (alias[i.repo]) return { ...i, repo: alias[i.repo], url: i.url || `https://github.com/${i.repo}/pull/${i.number}`, source: 'github' };
+      return { ...i, source: 'github' };
+    };
+    const previousItems = (previous?.activity?.items || []).map(normalize);
+    const carried = previousItems.filter((i) => i.source === 'forgejo' || mirrors.has(i.repo));
+    const fromGithub = (out.activity?.items || []).map(normalize);
+    // primero lo leído hoy, al final lo guardado
+    const merged = [...(forgejo.data.activity || []), ...fromGithub, ...carried];
     if (merged.length) {
-      // un mismo PR en las dos fuentes (migrado con su número y título, o con la misma fecha de fusión) cuenta una vez
+      // dentro de una fuente el número es único; entre fuentes (Forgejo numera desde 1, GitHub no) solo se
+      // reconoce el mismo PR por título y fecha de fusión
       const seen = new Set();
       const norm = (t) => String(t || '').trim().toLowerCase();
       const unique = [];
       for (const i of merged) {
         if (!(i?.repo && isCount(i.number) && i.mergedAt)) continue;
-        const a = `${i.repo}#${i.number}|${norm(i.title)}`;
+        const a = `${i.source}:${i.repo}#${i.number}`;
         const b = `${i.repo}|${norm(i.title)}|${i.mergedAt}`;
-        const c = `${i.repo}#${i.number}`;
-        if (seen.has(a) || seen.has(b) || seen.has(c)) continue;
-        seen.add(a); seen.add(b); seen.add(c);
+        if (seen.has(a) || seen.has(b)) continue;
+        seen.add(a); seen.add(b);
         unique.push(i);
       }
       const items = unique.sort((a, b) => a.mergedAt.localeCompare(b.mergedAt) || a.number - b.number);
-      out.activity = { total: items.length, items, fetchedAt: out.activity?.fetchedAt || at };
+      // el snapshot es público: lo de Forgejo pasa por la misma lista de bloqueo que lo de GitHub
+      out.activity = sanitize({ total: items.length, items, fetchedAt: out.activity?.fetchedAt || at }, { list: loadList(), exclude: config.exclude || [], warn: log });
     }
   }
 

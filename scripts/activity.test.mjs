@@ -128,3 +128,26 @@ test('mezcla GitHub y Forgejo: orden por fecha y cada cuadro sabe su origen', ()
   assert.deepEqual(a.cells.map((c) => `${c.repo}#${c.number}`), ['otra/lib#12', 'xcl/xcl#7', 'amigo/app#4']);
   assert.deepEqual(a.cells.map((c) => c.source), ['github', 'forgejo', 'forgejo']);
 });
+
+test('un PR sin link (url: null) queda sin link y conserva su origen; sin el campo, el link de GitHub', () => {
+  const a = buildActivity({
+    total: 2,
+    fetchedAt: '2026-12-04T00:00:00Z',
+    items: [
+      { repo: 'xcl/xcl', number: 56, title: 'Fix: a', mergedAt: '2026-11-22T00:00:00Z', source: 'github', url: null },
+      { repo: 'otra/lib', number: 3, title: 'Fix: b', mergedAt: '2026-11-23T00:00:00Z' }
+    ]
+  });
+  assert.equal(a.cells[0].url, null);
+  assert.equal(a.cells[0].source, 'github');
+  assert.equal(a.cells[1].url, 'https://github.com/otra/lib/pull/3');
+});
+
+test('el snapshot versionado: todo cuadro trae su origen, ninguno apunta a una página de Forgejo que no existe', () => {
+  const snap = JSON.parse(fs.readFileSync(new URL('../src/data/github-snapshot.json', import.meta.url), 'utf8'));
+  for (const i of snap.activity.items) {
+    assert.ok(['github', 'forgejo'].includes(i.source), `${i.repo}#${i.number} sin origen`);
+    // Forgejo tiene 0 PRs de XCL: los históricos son de GitHub, con copia archivada o sin link
+    if (i.source === 'github' && i.url) assert.ok(/^https:\/\/(web\.archive\.org|github\.com)\//.test(i.url), `${i.repo}#${i.number}: ${i.url}`);
+  }
+});

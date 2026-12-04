@@ -44,7 +44,7 @@ const search = "https://github.com/search?q=is%3Apr+is%3Amerged+author%3Agefydev
                         data-repo={p.repo}
                         data-number={p.number}
                         data-title={p.title}
-                        data-url={p.url}
+                        data-url={p.url ?? ""}
                         data-source={p.source === "forgejo" ? "Forgejo" : "GitHub"}
                     />
                 ))}
@@ -87,9 +87,15 @@ const search = "https://github.com/search?q=is%3Apr+is%3Amerged+author%3Agefydev
                 <ul class="sr-only" aria-label={t.list}>
                     {data.cells.map((p: any) => (
                         <li>
-                            <a href={p.url} tabindex="-1">
-                                {date(p.mergedAt)} — {p.source === "forgejo" ? "Forgejo" : "GitHub"} — {p.repo} #{p.number}{p.title ? `: ${p.title}` : ""}
-                            </a>
+                            {p.url ? (
+                                <a href={p.url} tabindex="-1">
+                                    {date(p.mergedAt)} — {p.source === "forgejo" ? "Forgejo" : "GitHub"} — {p.repo} #{p.number}{p.title ? `: ${p.title}` : ""}
+                                </a>
+                            ) : (
+                                <span>
+                                    {date(p.mergedAt)} — {p.source === "forgejo" ? "Forgejo" : "GitHub"} — {p.repo} #{p.number}{p.title ? `: ${p.title}` : ""}
+                                </span>
+                            )}
                         </li>
                     ))}
                 </ul>
@@ -108,11 +114,15 @@ const search = "https://github.com/search?q=is%3Apr+is%3Amerged+author%3Agefydev
 
         function show(cell: HTMLButtonElement) {
             cells.forEach((c) => c.classList.toggle("is-on", c === cell));
-            const link = document.createElement("a");
-            link.className = "link ext";
-            link.href = cell.dataset.url!;
-            link.target = "_blank";
-            link.rel = "noopener noreferrer";
+            const url = cell.dataset.url;
+            // sin link (no hay página que ande): solo texto
+            const link = document.createElement(url ? "a" : "span");
+            if (url) {
+                link.className = "link ext";
+                (link as HTMLAnchorElement).href = url;
+                (link as HTMLAnchorElement).target = "_blank";
+                (link as HTMLAnchorElement).rel = "noopener noreferrer";
+            }
             link.textContent = `${cell.dataset.repo} #${cell.dataset.number}`;
             const title = document.createElement("span");
             title.textContent = cell.dataset.title!; // texto, nunca HTML

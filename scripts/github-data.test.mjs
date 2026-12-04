@@ -69,7 +69,7 @@ test('el snapshot versionado cubre todos los repos configurados y todos los que 
 test('Forgejo: stars y PRs del autor, mismas claves que GitHub', async () => {
   const cfg = { stars: [], prs: [], author: 'me', forgejo: { base: 'https://fj.example', stars: ['o/r'], prs: ['o/r'], author: 'me' } };
   const fetchImpl = async (url) => {
-    if (url.endsWith('/api/v1/repos/o/r')) return reply(200, { stars_count: 1234 });
+    if (url.endsWith('/api/v1/repos/o/r')) return reply(200, { stars_count: 1234, private: false });
     if (url.includes('/repos/issues/search')) return reply(200, [
       { number: 7, title: 'uno', user: { login: 'me' }, repository: { full_name: 'o/r' }, pull_request: { merged: true, merged_at: '2026-12-01T10:00:00Z' } }
     ]);
@@ -82,7 +82,7 @@ test('Forgejo: stars y PRs del autor, mismas claves que GitHub', async () => {
   const r = await collect({ config: cfg, previous: null, forgejoToken: 'tok', fetchImpl, now, log: quiet });
   assert.equal(r.data.stars['o/r'].value, 1234);
   assert.deepEqual({ total: r.data.prs['o/r'].total, merged: r.data.prs['o/r'].merged }, { total: 2, merged: 1 });
-  assert.deepEqual(r.data.activity.items, [{ repo: 'o/r', number: 7, title: 'uno', mergedAt: '2026-12-01T10:00:00Z', url: 'https://fj.example/o/r/pulls/7' }]);
+  assert.deepEqual(r.data.activity.items, [{ repo: 'o/r', number: 7, title: 'uno', mergedAt: '2026-12-01T10:00:00Z', url: 'https://fj.example/o/r/pulls/7', source: 'forgejo' }]);
   assert.equal(r.data.activity.total, 1);
   assert.equal(r.failures, 0);
 });
@@ -131,7 +131,7 @@ const antes = {
   prs: { 'xcl/xcl': { total: 43, merged: 35, fetchedAt: T0, parts: { github: { total: 43, merged: 35, fetchedAt: T0 }, forgejo: { total: 2, merged: 1, fetchedAt: T0 } } } }
 };
 const forgejoOk = (stars, prs) => async (url) => {
-  if (url.startsWith('https://fj.example/api/v1/repos/xcl/xcl') && !url.includes('/issues')) return reply(200, { stars_count: stars });
+  if (url.startsWith('https://fj.example/api/v1/repos/xcl/xcl') && !url.includes('/issues')) return reply(200, { stars_count: stars, private: false });
   if (url.includes('/repos/issues/search')) return reply(200, prs.map((p) => ({ ...p, repository: { full_name: 'xcl/xcl' } })));
   if (url.includes('/issues?')) return reply(200, prs, { 'x-total-count': String(prs.length) });
   return null;
@@ -227,6 +227,7 @@ test('Actividad: PRs de Forgejo de todos los repos, mezclados con GitHub, por fe
   const cfg = { stars: [], prs: [], author: 'me', activity: true, forgejo: { base: 'https://fj.example', stars: [], prs: ['o/r'], author: 'me' } };
   const mio = (n, t, at, repo) => ({ number: n, title: t, user: { login: 'me' }, repository: { full_name: repo }, pull_request: { merged: true, merged_at: at } });
   const fj = async (url) => {
+    if (/\/api\/v1\/repos\/[^/]+\/[^/?]+$/.test(url)) return reply(200, { private: false, stars_count: 0 });
     if (url.includes('/repos/issues/search')) return reply(200, [mio(4, 'otro repo', '2026-12-03T00:00:00Z', 'amigo/app'), mio(1, 'en o/r', '2026-12-01T00:00:00Z', 'o/r')]);
     if (url.startsWith('https://fj.example') && url.includes('/issues?')) return reply(200, [{ ...mio(1, 'en o/r', '2026-12-01T00:00:00Z', 'o/r') }], { 'x-total-count': '1' });
     return null;
@@ -252,4 +253,61 @@ test('Actividad: si la búsqueda global de Forgejo falla, no baja la lista (qued
   const r = await collect({ config: cfg, previous: previo, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(fj) });
   assert.deepEqual(r.data.activity.items.map((i) => `${i.repo}#${i.number}`), ['o/r#1', 'amigo/app#4']);
   assert.equal(r.data.fetchedAt, T0); // un fallo real no adelanta la fecha general
+});
+
+test('Actividad: un repo privado (o que no se puede confirmar público) de Forgejo no llega al snapshot', async () => {
+  const cfg = { stars: [], prs: [], author: 'me', activity: false, forgejo: { base: 'https://fj.example', stars: [], prs: ['o/r'], author: 'me' } };
+  const mio = (n, t, repo) => ({ number: n, title: t, user: { login: 'me' }, repository: { full_name: repo }, pull_request: { merged: true, merged_at: '2026-12-03T00:00:00Z' } });
+  const fj = async (url) => {
+    if (url.endsWith('/api/v1/repos/acme/interno')) return reply(200, { private: true });
+    if (url.endsWith('/api/v1/repos/acme/dudoso')) return reply(200, {});
+    if (url.endsWith('/api/v1/repos/acme/abierto')) return reply(200, { private: false });
+    if (url.includes('/repos/issues/search')) return reply(200, [mio(1, 'Parche del cliente ACME (confidencial)', 'acme/interno'), mio(2, 'sin dato', 'acme/dudoso'), mio(3, 'público', 'acme/abierto')]);
+    if (url.includes('/issues?')) return reply(200, [], { 'x-total-count': '0' });
+    return null;
+  };
+  const r = await collect({ config: cfg, previous: null, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(fj) });
+  assert.deepEqual(r.data.activity.items.map((i) => i.repo), ['acme/abierto']);
+  assert.ok(!JSON.stringify(r.data).includes('ACME'));
+});
+
+test('Actividad: título o repo bloqueado de Forgejo pasa por la misma lista de bloqueo que GitHub', async () => {
+  const cfg = { stars: [], prs: [], author: 'me', activity: false, exclude: ['o/r#5'], forgejo: { base: 'https://fj.example', stars: [], prs: ['o/r'], author: 'me' } };
+  const mio = (n) => ({ number: n, title: `Area: t${n}`, user: { login: 'me' }, repository: { full_name: 'o/r' }, pull_request: { merged: true, merged_at: `2026-12-0${n}T00:00:00Z` } });
+  const fj = async (url) => (url.endsWith('/api/v1/repos/o/r') ? reply(200, { private: false }) : url.includes('/repos/issues/search') ? reply(200, [mio(5), mio(6)]) : url.includes('/issues?') ? reply(200, [], { 'x-total-count': '0' }) : null);
+  const r = await collect({ config: cfg, previous: null, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(fj) });
+  assert.deepEqual(r.data.activity.items.map((i) => i.number), [6]);
+});
+
+test('XCL: un 0 de Forgejo sobre un valor bueno de Forgejo se conserva (igual que en GitHub)', async () => {
+  const prev = { fetchedAt: T0, stars: { 'xcl/xcl': { value: 8632, fetchedAt: T0, parts: { github: { value: 8625, fetchedAt: T0 }, forgejo: { value: 7, fetchedAt: T0 } } } },
+    prs: { 'xcl/xcl': { total: 45, merged: 36, fetchedAt: T0, parts: { github: { total: 43, merged: 35, fetchedAt: T0 }, forgejo: { total: 2, merged: 1, fetchedAt: T0 } } } } };
+  const gh = async (url) => (url.includes('/xcl-dev/xcl') || url.includes('/search/') ? reply(451, {}) : null);
+  const r = await collect({ config: xcl, previous: prev, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(forgejoOk(0, []), gh) });
+  assert.equal(r.data.stars['xcl/xcl'].value, 8632);
+  assert.deepEqual([r.data.prs['xcl/xcl'].total, r.data.prs['xcl/xcl'].merged], [45, 36]);
+});
+
+test('XCL: sin snapshot previo y con GitHub caído no se inventa un 0/0: la fecha general no avanza', async () => {
+  const gh = async (url) => (url.includes('/xcl-dev/xcl') || url.includes('/search/') ? reply(451, {}) : null);
+  const r = await collect({ config: xcl, previous: null, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(forgejoOk(0, []), gh) });
+  assert.ok(r.failures > 0);
+  assert.equal(r.data.fetchedAt, null);
+});
+
+test('Actividad: origen según de dónde vino el dato; los históricos con link muerto de Forgejo son de GitHub y no lo conservan', async () => {
+  const cfg = { ...xcl, activity: true };
+  const previo = { ...antes, activity: { total: 2, fetchedAt: T0, items: [
+    { repo: 'xcl/xcl', number: 47, title: 'Viejo uno', mergedAt: '2026-11-22T00:00:00Z', url: 'https://fj.example/xcl/xcl/pulls/47' },
+    { repo: 'xcl/xcl', number: 48, title: 'Viejo dos', mergedAt: '2026-11-23T00:00:00Z', source: 'github', url: 'https://web.archive.org/web/2026/https://github.com/xcl-dev/xcl/pull/48' }
+  ] } };
+  const gh = async (url) => (url.includes('/xcl-dev/xcl') || url.includes('/search/') ? reply(451, {}) : null);
+  const r = await collect({ config: cfg, previous: previo, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(forgejoOk(0, [pr(47, 'Nuevo en Forgejo', '2026-12-02T00:00:00Z')]), gh) });
+  const por = Object.fromEntries(r.data.activity.items.map((i) => [`${i.source}:${i.number}`, i]));
+  // el #47 nuevo de Forgejo NO pisa al #47 histórico de GitHub (numeran distinto): son dos cuadros
+  assert.deepEqual(Object.keys(por).sort(), ['forgejo:47', 'github:47', 'github:48']);
+  assert.equal(por['github:47'].url, null);
+  assert.match(por['github:48'].url, /web\.archive\.org/);
+  assert.match(por['forgejo:47'].url, /^https:\/\/fj\.example\/xcl\/xcl\/pulls\/47$/);
+  assert.equal(r.data.activity.total, 3);
 });
