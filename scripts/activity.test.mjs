@@ -114,3 +114,17 @@ test('actividad: usa el link del PR si viene (XCL en Forgejo) y arma el de GitHu
   assert.equal(a.cells[0].url, 'https://git.xcl.st/xcl/xcl/pulls/47');
   assert.equal(a.cells[1].url, 'https://github.com/a/b/pull/3');
 });
+
+test('mezcla GitHub y Forgejo: orden por fecha y cada cuadro sabe su origen', () => {
+  const a = buildActivity({
+    total: 3,
+    fetchedAt: '2026-12-04T00:00:00Z',
+    items: [
+      { repo: 'amigo/app', number: 4, title: 'Fix: tres', mergedAt: '2026-12-03T00:00:00Z', url: 'https://git.xcl.st/amigo/app/pulls/4' },
+      { repo: 'otra/lib', number: 12, title: 'Fix: uno', mergedAt: '2026-12-01T00:00:00Z' },
+      { repo: 'xcl/xcl', number: 7, title: 'Fix: dos', mergedAt: '2026-12-02T00:00:00Z', url: 'https://git.xcl.st/xcl/xcl/pulls/7' }
+    ]
+  });
+  assert.deepEqual(a.cells.map((c) => `${c.repo}#${c.number}`), ['otra/lib#12', 'xcl/xcl#7', 'amigo/app#4']);
+  assert.deepEqual(a.cells.map((c) => c.source), ['github', 'forgejo', 'forgejo']);
+});

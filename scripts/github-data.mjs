@@ -21,7 +21,16 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
   const fj = config?.forgejo;
   const out = { stars: { ...previous?.stars }, prs: { ...previous?.prs }, activity: null };
   // lo que se leyó de verdad en esta corrida (sin mezclar con lo conservado)
-  const live = { stars: {}, prs: {} };
+  const live = { stars: {}, prs: {}, activity: new Map() };
+  // mismos PRs para "cada cuadro es un PR": el numero y el titulo son los de siempre, el link apunta a Forgejo
+  const addActivity = (repo, it) =>
+    live.activity.set(`${repo}#${it.number}`, {
+      repo,
+      number: it.number,
+      title: String(it.title || '').slice(0, 200),
+      mergedAt: it.pull_request.merged_at,
+      url: `${base}/${repo}/pulls/${it.number}`
+    });
   if (!fj?.base) return { data: out, calls: 0, failures: 0, skipped: 0, live };
   const base = String(fj.base).replace(/\/+$/, '');
   const author = String(fj.author || config.author || '').toLowerCase();
@@ -92,15 +101,29 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
       if (mergedItems.length > count) throw new Error('conteos incoherentes');
       out.prs[repo] = live.prs[repo] = { total: count, merged: mergedItems.length, fetchedAt: at, source: base };
       // mismos PRs para "cada cuadro es un PR": el numero y el titulo son los de siempre, el link apunta a Forgejo
-      out.activity = mergedItems.map((it) => ({
-        repo,
-        number: it.number,
-        title: String(it.title || '').slice(0, 200),
-        mergedAt: it.pull_request.merged_at,
-        url: `${base}/${repo}/pulls/${it.number}`
-      }));
+      for (const it of mergedItems) addActivity(repo, it);
     });
   }
+
+  // PRs de gefydev en TODOS los repos de la instancia que el token ve (no solo los de la lista): búsqueda global.
+  // Si falla o la API no la ofrece, queda lo de los repos configurados y el valor anterior; nunca baja la lista.
+  if (fj.activity !== false && (fj.prs || []).length) {
+    await attempt('PRs en todos los repos (Forgejo)', async () => {
+      const q = `?state=all&type=pulls&created_by=${encodeURIComponent(fj.author || '')}&limit=50`;
+      const found = [];
+      for (let page = 1; page <= 10; page++) {
+        const list = await (await get(`/api/v1/repos/issues/search${q}&page=${page}`)).json();
+        if (!Array.isArray(list)) throw new Error('respuesta inesperada');
+        found.push(...list);
+        if (list.length < 50) break;
+      }
+      for (const it of found) {
+        if (!it?.pull_request || !it?.repository?.full_name || String(it.user?.login || '').toLowerCase() !== author) throw new Error('el filtro por autor no se respetó');
+      }
+      for (const it of found) if (it.pull_request.merged === true && it.pull_request.merged_at) addActivity(it.repository.full_name, it);
+    });
+  }
+  if (live.activity.size) out.activity = [...live.activity.values()];
 
   return { data: out, calls, failures, skipped, live };
 }
