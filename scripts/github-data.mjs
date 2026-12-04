@@ -21,7 +21,7 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
   const fj = config?.forgejo;
   const out = { stars: { ...previous?.stars }, prs: { ...previous?.prs }, activity: null };
   // lo que se leyó de verdad en esta corrida (sin mezclar con lo conservado)
-  const live = { stars: {}, prs: {}, activity: new Map() };
+  const live = { stars: {}, prs: {}, activity: new Map(), privados: new Set(), confirmados: new Set(), publicos: null };
   // mismos PRs para "cada cuadro es un PR": el numero y el titulo son los de siempre, el link apunta a Forgejo
   const addActivity = (repo, it) =>
     live.activity.set(`${repo}#${it.number}`, {
@@ -55,6 +55,27 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
     return res;
   }
 
+  // visibilidad de un repo (una sola llamada por repo): solo se publica lo de repos que Forgejo declara públicos
+  // (private === false). Confirmado privado = se saca todo lo suyo, también lo guardado; sin dato = no se publica nada nuevo.
+  const metas = new Map();
+  async function meta(repo) {
+    if (!metas.has(repo)) metas.set(repo, (async () => (await get(`/api/v1/repos/${repo}`)).json())());
+    return metas.get(repo);
+  }
+  async function exigirPublico(repo) {
+    const data = await meta(repo);
+    if (data?.private === false) {
+      live.confirmados.add(repo);
+      return data;
+    }
+    if (data?.private === true) {
+      live.privados.add(repo);
+      delete out.stars[repo];
+      delete out.prs[repo];
+    }
+    throw Object.assign(new Error(`${repo} no es público (o no se pudo confirmar)`), { [OMITIDO]: true });
+  }
+
   async function attempt(label, fn) {
     try {
       await fn();
@@ -71,7 +92,7 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
 
   for (const repo of fj.stars || []) {
     await attempt(`stars de ${repo} (Forgejo)`, async () => {
-      const data = await (await get(`/api/v1/repos/${repo}`)).json();
+      const data = await exigirPublico(repo);
       if (!isCount(data?.stars_count)) throw new Error('respuesta inesperada');
       out.stars[repo] = live.stars[repo] = { value: data.stars_count, fetchedAt: at, source: base };
     });
@@ -79,10 +100,12 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
 
   for (const repo of fj.prs || []) {
     await attempt(`PRs en ${repo} (Forgejo)`, async () => {
+      await exigirPublico(repo);
       // created_by filtra en el server; se valida igual cada PR para no contar los de otra persona
       const q = `?state=all&type=pullrequests&created_by=${encodeURIComponent(fj.author || '')}&limit=50`;
       const items = [];
       let total = null;
+      let completo = false;
       for (let page = 1; page <= 10; page++) {
         const res = await get(`/api/v1/repos/${repo}/issues${q}&page=${page}`);
         const list = await res.json();
@@ -92,8 +115,9 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
           total = Number.isInteger(h) && h >= 0 ? h : null;
         }
         items.push(...list);
-        if (list.length < 50 || (total !== null && items.length >= total)) break;
+        if (list.length < 50 || (total !== null && items.length >= total)) { completo = true; break; }
       }
+      if (!completo) throw new Error(`demasiados PRs en ${repo} (más de 500): lectura incompleta`);
       for (const it of items) {
         if (!it?.pull_request || String(it.user?.login || '').toLowerCase() !== author) throw new Error('el filtro por autor no se respetó');
       }
@@ -116,18 +140,23 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
   if (fj.activity !== false && (fj.prs || []).length) {
     await attempt('PRs en todos los repos públicos (Forgejo)', async () => {
       const repos = [];
+      let completo = false;
       for (let page = 1; page <= 10; page++) {
-        const res = await (await get(`/api/v1/repos/search?limit=50&page=${page}`)).json();
+        // se piden solo los públicos (`private=false`) y igual se filtra acá: el server no se da por hecho
+        const res = await (await get(`/api/v1/repos/search?private=false&limit=50&page=${page}`)).json();
         if (!Array.isArray(res?.data)) throw new Error('respuesta inesperada');
         repos.push(...res.data);
-        if (res.data.length < 50) break;
+        if (res.data.length < 50) { completo = true; break; }
       }
+      if (!completo) throw new Error('demasiados repos (más de 500): lectura incompleta');
       // el snapshot vive en un repo público: solo entran repos que Forgejo declara públicos (private === false).
       // Si no se puede confirmar, el repo queda afuera.
       const publicos = [...new Set(repos.filter((r) => r?.private === false && typeof r.full_name === 'string' && r.full_name.includes('/')).map((r) => r.full_name))];
+      live.publicos = new Set(publicos); // lista completa y confirmada: lo guardado de repos fuera de ella deja de publicarse
       const q = `?state=all&type=pulls&created_by=${encodeURIComponent(fj.author || '')}&limit=50`;
       const found = [];
       for (const full of publicos) {
+        let completoRepo = false;
         for (let page = 1; page <= 10; page++) {
           const list = await (await get(`/api/v1/repos/${full}/issues${q}&page=${page}`)).json();
           if (!Array.isArray(list)) throw new Error('respuesta inesperada');
@@ -136,8 +165,9 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
             if (!it?.pull_request || String(it.user?.login || '').toLowerCase() !== author) throw new Error('el filtro por autor no se respetó');
             found.push([full, it]);
           }
-          if (list.length < 50) break;
+          if (list.length < 50) { completoRepo = true; break; }
         }
+        if (!completoRepo) throw new Error(`demasiados PRs en ${full} (más de 500): lectura incompleta`);
       }
       for (const [full, it] of found) {
         if (it.pull_request.merged === true && it.pull_request.merged_at) addActivity(full, it);
@@ -189,9 +219,11 @@ export async function collectEspejo({ config, previous, fetchImpl = fetch, now =
       if (!(repo.stargazers_count === 0 && ghStars?.value > 0)) ghStars = { value: repo.stargazers_count, fetchedAt: at };
       else log(`[github-data] stars de ${gh}: 0 sobre ${ghStars.value}; se conserva el último valor bueno`);
     } catch (error) {
-      if (error?.[OMITIDO]) {
+      if (error?.[OMITIDO] && ghStars) {
         skipped += 1;
         log(`[github-data] ${gh} (GitHub): omitido (${error.message}); se usa el último valor bueno`);
+      } else if (error?.[OMITIDO]) {
+        log(`[github-data] ${gh} (GitHub): ${error.message} y no hay valor guardado`);
       } else log(`[github-data] ${gh} (GitHub) no está disponible (${error.message}); se usa el último valor bueno`);
     }
     if (vivo) {
@@ -215,6 +247,10 @@ export async function collectEspejo({ config, previous, fetchImpl = fetch, now =
     if (!ghStars || !ghPrs) {
       failures += 1;
       log(`[github-data] ${gh}: GitHub no respondió y no hay valor guardado; la fecha general no avanza`);
+      // no se publica una suma falsa (0 + lo de Forgejo): queda lo que había antes, o nada
+      out.stars[key] = prevStars ?? null;
+      out.prs[key] = prevPrs ?? null;
+      continue;
     }
     // igual que en GitHub: 0 de golpe sobre un valor bueno es un error de lectura y se conserva el último valor
     const keep = (liveVal, prevVal, fields, label) => {
@@ -225,8 +261,10 @@ export async function collectEspejo({ config, previous, fetchImpl = fetch, now =
       }
       return liveVal;
     };
-    const fjStars = keep(live?.stars?.[key], part(prevStars, 'forgejo'), ['value'], `stars de ${key}`) ?? { value: 0, fetchedAt: null };
-    const fjPrs = keep(live?.prs?.[key], part(prevPrs, 'forgejo'), ['total', 'merged'], `PRs en ${key}`) ?? { total: 0, merged: 0, fetchedAt: null };
+    // repo de Forgejo confirmado privado: no se publica nada suyo, tampoco lo guardado
+    const privado = live?.privados?.has(key);
+    const fjStars = (privado ? null : keep(live?.stars?.[key], part(prevStars, 'forgejo'), ['value'], `stars de ${key}`)) ?? { value: 0, fetchedAt: null };
+    const fjPrs = (privado ? null : keep(live?.prs?.[key], part(prevPrs, 'forgejo'), ['total', 'merged'], `PRs en ${key}`)) ?? { total: 0, merged: 0, fetchedAt: null };
     const newest = (...xs) => xs.map((x) => x?.fetchedAt).filter(Boolean).sort().pop() ?? at;
     out.stars[key] = { value: (ghStars?.value ?? 0) + fjStars.value, fetchedAt: newest(ghStars, fjStars), parts: { github: ghStars, forgejo: fjStars } };
     out.prs[key] = { total: (ghPrs?.total ?? 0) + fjPrs.total, merged: (ghPrs?.merged ?? 0) + fjPrs.merged, fetchedAt: newest(ghPrs, fjPrs), parts: { github: ghPrs, forgejo: fjPrs } };
@@ -329,6 +367,8 @@ export async function collect({ config, previous, token, forgejoToken, fetchImpl
       const espejo = await collectEspejo({ config, previous, fetchImpl, now, log, timeoutMs, token, live: forgejo.live });
       Object.assign(out.stars, espejo.data.stars);
       Object.assign(out.prs, espejo.data.prs);
+      for (const k of Object.keys(out.stars)) if (out.stars[k] == null) delete out.stars[k];
+      for (const k of Object.keys(out.prs)) if (out.prs[k] == null) delete out.prs[k];
       calls += espejo.calls;
       failures += espejo.failures;
       skipped += espejo.skipped;
@@ -350,8 +390,14 @@ export async function collect({ config, previous, token, forgejoToken, fetchImpl
       return { ...i, source: 'github' };
     };
     const previousItems = (previous?.activity?.items || []).map(normalize);
-    const carried = previousItems.filter((i) => i.source === 'forgejo' || mirrors.has(i.repo));
-    const fromGithub = (out.activity?.items || []).map(normalize);
+    // lo guardado de Forgejo solo sigue si el repo no se confirmó privado ni quedó fuera de la lista pública completa
+    const visible = (i) => {
+      if (forgejo.live.privados.has(i.repo)) return false;
+      if (i.source !== 'forgejo' || !forgejo.live.publicos) return true;
+      return forgejo.live.publicos.has(i.repo) || forgejo.live.confirmados.has(i.repo);
+    };
+    const carried = previousItems.filter((i) => (i.source === 'forgejo' || mirrors.has(i.repo)) && visible(i));
+    const fromGithub = (out.activity?.items || []).map(normalize).filter(visible);
     // primero lo leído hoy, al final lo guardado
     const merged = [...(forgejo.data.activity || []), ...fromGithub, ...carried];
     if (merged.length) {

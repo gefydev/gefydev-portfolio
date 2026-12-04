@@ -92,7 +92,7 @@ test('Forgejo sin token o con PRs de otra persona: conserva el valor anterior', 
   assert.deepEqual(withoutToken.data.stars, prev.stars);
   assert.deepEqual(withoutToken.data.prs, prev.prs);
   assert.equal(withoutToken.failures, 0); // sin token queda omitido, no es un fallo
-  const other = async (url) => (url.endsWith('/api/v1/repos/o/r') ? reply(200, { stars_count: 10 }) : reply(200, [{ user: { login: 'otro' }, pull_request: { merged: true } }], { 'x-total-count': '1' }));
+  const other = async (url) => (url.endsWith('/api/v1/repos/o/r') ? reply(200, { stars_count: 10, private: false }) : reply(200, [{ user: { login: 'otro' }, pull_request: { merged: true } }], { 'x-total-count': '1' }));
   const r = await collect({ config: cfg, previous: prev, forgejoToken: 'tok', fetchImpl: other, now, log: quiet });
   assert.equal(r.data.stars['o/r'].value, 10);
   assert.deepEqual(r.data.prs, prev.prs);
@@ -107,7 +107,7 @@ test('actividad: conserva los PRs historicos de Forgejo y suma los nuevos sin re
     activity: { total: 1, items: [{ repo: 'o/r', number: 3, title: 'viejo', mergedAt: '2026-11-20T00:00:00Z', url: 'https://fj.example/o/r/pulls/3' }], fetchedAt: '2026-11-27T00:00:00.000Z' }
   };
   const fetchImpl = async (url) => {
-    if (url.endsWith('/api/v1/repos/o/r')) return reply(200, { stars_count: 1 });
+    if (url.endsWith('/api/v1/repos/o/r')) return reply(200, { stars_count: 1, private: false });
     if (url.includes('/issues?')) return reply(200, [
       { number: 3, title: 'viejo', user: { login: 'me' }, pull_request: { merged: true, merged_at: '2026-11-20T00:00:00Z' } },
       { number: 9, title: 'nuevo', user: { login: 'me' }, pull_request: { merged: true, merged_at: '2026-12-02T00:00:00Z' } }
@@ -297,6 +297,7 @@ test('Actividad: Forgejo se consulta repo por repo con created_by (la búsqueda 
   const fj = async (url) => {
     pedidos.push(url);
     if (url.includes('/api/v1/repos/search')) return repoList('o/r', 'amigo/app');
+    if (/\/api\/v1\/repos\/[^/]+\/[^/?]+$/.test(url)) return reply(200, { private: false, stars_count: 0 });
     if (url.includes('/issues?')) {
       const autor = new URL(url).searchParams.get('created_by');
       const lista = url.includes('/repos/o/r/') ? todos.filter((i) => i.user.login === autor) : [];
@@ -316,7 +317,7 @@ test('Actividad: si un repo de Forgejo devuelve PRs de otra persona (filtro igno
   const cfg = { stars: [], prs: [], author: 'me', activity: false, forgejo: { base: 'https://fj.example', stars: [], prs: ['o/r'], author: 'me' } };
   const ajeno = { number: 9, title: 'ajeno', user: { login: 'otro' }, pull_request: { merged: true, merged_at: '2026-12-01T00:00:00Z' } };
   const previo = { fetchedAt: T0, stars: {}, prs: {}, activity: { total: 1, fetchedAt: T0, items: [{ repo: 'o/r', number: 1, title: 'y', mergedAt: '2026-12-01T00:00:00Z', url: 'https://fj.example/o/r/pulls/1' }] } };
-  const fj = async (url) => (url.includes('/api/v1/repos/search') ? repoList('o/r', 'x/y') : url.includes('/repos/x/y/issues?') ? reply(200, [ajeno], { 'x-total-count': '1' }) : url.includes('/issues?') ? reply(200, [], { 'x-total-count': '0' }) : null);
+  const fj = async (url) => (url.includes('/api/v1/repos/search') ? repoList('o/r', 'x/y') : url.endsWith('/api/v1/repos/o/r') ? reply(200, { private: false }) : url.includes('/repos/x/y/issues?') ? reply(200, [ajeno], { 'x-total-count': '1' }) : url.includes('/issues?') ? reply(200, [], { 'x-total-count': '0' }) : null);
   const r = await collect({ config: cfg, previous: previo, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(fj) });
   assert.ok(!r.data.activity.items.some((i) => i.number === 9));
   assert.equal(r.failures, 1);
@@ -362,4 +363,75 @@ test('Actividad: origen según de dónde vino el dato; los históricos con link 
   assert.match(por['github:48'].url, /web\.archive\.org/);
   assert.match(por['forgejo:47'].url, /^https:\/\/fj\.example\/xcl\/xcl\/pulls\/47$/);
   assert.equal(r.data.activity.total, 3);
+});
+
+// --- privacidad, paginación y 451 sin respaldo (revisión de Curie, PR #17) ---
+const cfgPriv = { stars: [], prs: [], author: 'me', activity: false, forgejo: { base: 'https://fj.example', stars: ['sec/ret', 'o/r'], prs: ['sec/ret', 'o/r'], author: 'me' } };
+const itemF = (repo, n, title) => ({ repo, number: n, title, mergedAt: '2026-11-20T00:00:00Z', url: `https://fj.example/${repo}/pulls/${n}`, source: 'forgejo' });
+
+test('Privacidad: un repo configurado que Forgejo declara privado no se consulta ni se publica, y lo guardado se saca', async () => {
+  const previo = {
+    fetchedAt: T0,
+    stars: { 'sec/ret': { value: 5, fetchedAt: T0 }, 'o/r': { value: 1, fetchedAt: T0 } },
+    prs: { 'sec/ret': { total: 2, merged: 2, fetchedAt: T0 }, 'o/r': { total: 0, merged: 0, fetchedAt: T0 } },
+    activity: { total: 2, fetchedAt: T0, items: [itemF('sec/ret', 1, 'Secreto'), itemF('o/r', 2, 'Público')] }
+  };
+  const pedidos = [];
+  const logs = [];
+  const fj = async (url) => {
+    pedidos.push(url);
+    if (url.includes('/api/v1/repos/search')) return repoList('o/r');
+    if (url.endsWith('/api/v1/repos/sec/ret')) return reply(200, { private: true, stars_count: 5 });
+    if (url.endsWith('/api/v1/repos/o/r')) return reply(200, { private: false, stars_count: 1 });
+    if (url.includes('/repos/o/r/issues?')) return reply(200, [{ number: 2, title: 'Público', user: { login: 'me' }, pull_request: { merged: true, merged_at: '2026-11-20T00:00:00Z' } }], { 'x-total-count': '1' });
+    if (url.includes('/issues?')) return reply(200, [{ number: 1, title: 'Secreto', user: { login: 'me' }, pull_request: { merged: true, merged_at: '2026-11-20T00:00:00Z' } }], { 'x-total-count': '1' });
+    return null;
+  };
+  const r = await collect({ config: cfgPriv, previous: previo, forgejoToken: 'tok', now, log: (m) => logs.push(m), fetchImpl: juntos(fj) });
+  assert.ok(!pedidos.some((u) => u.includes('/repos/sec/ret/issues')), 'no se piden los PRs de un repo privado');
+  assert.equal(r.data.stars['sec/ret'], undefined);
+  assert.equal(r.data.prs['sec/ret'], undefined);
+  assert.ok(!JSON.stringify(r.data).includes('Secreto') && !JSON.stringify(r.data).includes('sec/ret'));
+  assert.deepEqual(r.data.activity.items.map((i) => i.repo), ['o/r']);
+  assert.equal(r.failures, 0);
+});
+
+test('Privacidad: un PR guardado de Forgejo de un repo que ya no está en la lista pública completa deja de publicarse', async () => {
+  const cfg = { stars: [], prs: [], author: 'me', activity: false, forgejo: { base: 'https://fj.example', stars: [], prs: ['o/r'], author: 'me' } };
+  const previo = { fetchedAt: T0, stars: {}, prs: {}, activity: { total: 2, fetchedAt: T0, items: [itemF('o/r', 2, 'Público'), itemF('x/viejo', 1, 'Ahora privado')] } };
+  const fj = async (url) => (url.includes('/api/v1/repos/search') ? repoList('o/r') : url.endsWith('/api/v1/repos/o/r') ? reply(200, { private: false }) : url.includes('/issues?') ? reply(200, [], { 'x-total-count': '0' }) : null);
+  const r = await collect({ config: cfg, previous: previo, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(fj) });
+  assert.deepEqual(r.data.activity.items.map((i) => i.repo), ['o/r']);
+});
+
+test('Privacidad: la lista de repos se pide solo con los públicos (private=false)', async () => {
+  const cfg = { stars: [], prs: [], author: 'me', activity: false, forgejo: { base: 'https://fj.example', stars: [], prs: ['o/r'], author: 'me' } };
+  const pedidos = [];
+  const fj = async (url) => { pedidos.push(url); return url.includes('/api/v1/repos/search') ? repoList('o/r') : url.endsWith('/api/v1/repos/o/r') ? reply(200, { private: false }) : url.includes('/issues?') ? reply(200, [], { 'x-total-count': '0' }) : null; };
+  await collect({ config: cfg, previous: null, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(fj) });
+  assert.ok(pedidos.some((u) => u.includes('/repos/search') && new URL(u).searchParams.get('private') === 'false'));
+});
+
+test('Paginación: más de 500 repos es lectura incompleta (fallo), no «datos completos»', async () => {
+  const cfg = { stars: [], prs: [], author: 'me', activity: false, forgejo: { base: 'https://fj.example', stars: [], prs: ['o/r'], author: 'me' } };
+  const previo = { fetchedAt: T0, stars: {}, prs: {}, activity: { total: 1, fetchedAt: T0, items: [itemF('o/r', 2, 'Público')] } };
+  const muchos = Array.from({ length: 50 }, (_, i) => ({ full_name: `a/r${i}`, private: false }));
+  const fj = async (url) => (url.includes('/api/v1/repos/search') ? reply(200, { ok: true, data: muchos }) : url.endsWith('/api/v1/repos/o/r') ? reply(200, { private: false }) : url.includes('/issues?') ? reply(200, [], { 'x-total-count': '0' }) : null);
+  const r = await collect({ config: cfg, previous: previo, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(fj) });
+  assert.equal(r.failures, 1);
+  assert.equal(r.data.fetchedAt, T0);
+  assert.deepEqual(r.data.activity.items.map((i) => i.repo), ['o/r']); // se conserva lo anterior
+});
+
+test('XCL: 451 de GitHub sin valor guardado es un fallo (no «omitido»), sin respaldo inventado y sin publicar una suma 0 + Forgejo', async () => {
+  const logs = [];
+  const gh = async (url) => (url.includes('/repos/xcl-dev/xcl') || url.includes('/search/') ? reply(451, {}) : null);
+  const r = await collect({ config: xcl, previous: null, forgejoToken: 'tok', now, log: (m) => logs.push(m), fetchImpl: juntos(gh, forgejoOk(3, [])) });
+  assert.equal(r.failures, 1);
+  assert.equal(r.skipped, 0);
+  assert.ok(!logs.some((l) => /se usa el último valor bueno/.test(l) && /xcl-dev\/xcl \(GitHub\)/.test(l)), 'no dice que usa un respaldo que no existe');
+  assert.ok(logs.some((l) => /no hay valor guardado/.test(l)));
+  assert.equal(r.data.stars['xcl/xcl'], undefined);
+  assert.equal(r.data.prs['xcl/xcl'], undefined);
+  assert.equal(r.data.fetchedAt, null);
 });
