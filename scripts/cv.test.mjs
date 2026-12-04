@@ -33,11 +33,11 @@ for (const lang of ['en', 'es']) {
     assert.ok(r.text.includes(valuesFor(lang).xcl_stars.replace('\u00a0', ' ')), 'stars redondeadas');
     assert.doesNotMatch(r.text, /pulls\?q=|is%3Apr/, 'la URL de la lista de PRs no se muestra');
     assert.ok(r.text.includes(lang === 'es' ? 'Todos los pull requests mergeados →' : 'All merged pull requests →'));
-    assert.ok(r.links.includes('https://github.com/xcl-dev/xcl/pulls?q=is%3Apr+author%3Agefydev+is%3Amerged'));
+    assert.ok(r.links.includes('https://git.xcl.st/xcl/xcl/pulls?q=is%3Apr+author%3Agefydev+is%3Amerged'));
     assert.ok(r.links.length >= 20, `${r.links.length} enlaces`);
     for (const url of r.links) assert.doesNotThrow(() => new URL(url));
-    assert.ok(r.links.every((u) => /^(https:\/\/(github\.com|linkedin\.com|gefy\.dev|spotifust\.gefy\.dev|cenba\.com\.ar|comidolar\.com\.ar)|mailto:hi@gefy\.dev)/.test(u)), r.links.join(' '));
-    assert.ok(r.links.includes('https://github.com/xcl-dev/xcl/pull/2074'));
+    assert.ok(r.links.every((u) => /^(https:\/\/(github\.com|git\.xcl\.st|linkedin\.com|gefy\.dev|spotifust\.gefy\.dev|cenba\.com\.ar|comidolar\.com\.ar)|mailto:hi@gefy\.dev)/.test(u)), r.links.join(' '));
+    assert.ok(r.links.includes('https://git.xcl.st/xcl/xcl/pulls/2074'));
     assert.equal(r.meta.Author, 'Genaro Febbo Yapur');
     assert.match(r.meta.Title, /Genaro Febbo Yapur/);
     // ningún nombre de juego o estudio (la lista se comprueba por hashes, no se escribe acá)
@@ -60,7 +60,7 @@ test('si no entra en una página falla en vez de recortar', async () => {
 test('enlaces escritos como texto quedan clicables', () => {
   assert.deepEqual(runs('Web: gefy.dev').at(-1), { text: 'gefy.dev', link: 'https://gefy.dev' });
   assert.equal(runs('hi@gefy.dev')[0].link, 'mailto:hi@gefy.dev');
-  assert.equal(runs('xcl-dev/xcl')[0].link, 'https://github.com/xcl-dev/xcl');
+  assert.equal(runs('xcl/xcl')[0].link, 'https://git.xcl.st/xcl/xcl');
   assert.equal(parse('### T\n- a\nb').length, 3);
 });
 
@@ -98,7 +98,7 @@ test('el pie dice la fecha y hora UTC en cada idioma y entra en la página; Crea
 
 test('stars redondeadas solo en el CV; una estrella más no cambia el texto ni la fecha, un PR más sí', () => {
   assert.deepEqual([shortStars(999, 'en'), shortStars(1000, 'en'), shortStars(8437, 'en'), shortStars(8437, 'es'), shortStars(917, 'es')], ['999', '1.0k', '8.4k', '8,4\u00a0k', '917']);
-  const snap = (stars, merged) => ({ stars: { 'xcl-dev/xcl': { value: stars }, 'REVENGE977/stremio-enhanced': { value: 917 } }, prs: { 'xcl-dev/xcl': { total: 43, merged }, 'REVENGE977/stremio-enhanced': { total: 10, merged: 8 } } });
+  const snap = (stars, merged) => ({ stars: { 'xcl/xcl': { value: stars }, 'REVENGE977/stremio-enhanced': { value: 917 } }, prs: { 'xcl/xcl': { total: 43, merged }, 'REVENGE977/stremio-enhanced': { total: 10, merged: 8 } } });
   for (const lang of ['en', 'es']) {
     const md = (s) => fill(read(VARIANTS[lang].source), placeholders(s, lang));
     const first = resolveVersion(md(snap(8427, 35)), [], Date.parse('2026-01-01T00:00:00Z'));

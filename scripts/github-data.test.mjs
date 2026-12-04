@@ -57,8 +57,40 @@ test('el snapshot versionado cubre todos los repos configurados y todos los que 
   const snap = JSON.parse(read('../src/data/github-snapshot.json'));
   for (const repo of cfg.stars) assert.ok(Number.isInteger(snap.stars[repo]?.value), `faltan stars de ${repo}`);
   for (const repo of cfg.prs) assert.ok(Number.isInteger(snap.prs[repo]?.merged), `faltan PRs de ${repo}`);
+  for (const repo of cfg.forgejo?.stars || []) assert.ok(Number.isInteger(snap.stars[repo]?.value), `faltan stars de ${repo} (Forgejo)`);
+  for (const repo of cfg.forgejo?.prs || []) assert.ok(Number.isInteger(snap.prs[repo]?.merged), `faltan PRs de ${repo} (Forgejo)`);
+  const known = (kind) => [...cfg[kind], ...(cfg.forgejo?.[kind] || [])];
   const projects = read('../src/data/projects.ts');
-  for (const m of projects.matchAll(/starsOf\('([^']+)'\)/g)) assert.ok(cfg.stars.includes(m[1]), `${m[1]} no está en github-repos.json`);
-  for (const m of projects.matchAll(/mergedPrsOf\('([^']+)'\)/g)) assert.ok(cfg.prs.includes(m[1]), `${m[1]} no está en github-repos.json`);
+  for (const m of projects.matchAll(/starsOf\('([^']+)'\)/g)) assert.ok(known('stars').includes(m[1]), `${m[1]} no está en github-repos.json`);
+  for (const m of projects.matchAll(/mergedPrsOf\('([^']+)'\)/g)) assert.ok(known('prs').includes(m[1]), `${m[1]} no está en github-repos.json`);
   assert.doesNotMatch(projects, /(stars|prsCount):\s*[1-9]/, 'quedó un número de GitHub escrito a mano');
+});
+
+test('Forgejo: stars y PRs del autor, mismas claves que GitHub', async () => {
+  const cfg = { stars: [], prs: [], author: 'me', forgejo: { base: 'https://fj.example', stars: ['o/r'], prs: ['o/r'], author: 'me' } };
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/api/v1/repos/o/r')) return reply(200, { stars_count: 1234 });
+    if (url.includes('/issues?')) return reply(200, [
+      { user: { login: 'me' }, pull_request: { merged: true } },
+      { user: { login: 'me' }, pull_request: { merged: false } }
+    ], { 'x-total-count': '2' });
+    throw new Error(`inesperada ${url}`);
+  };
+  const r = await collect({ config: cfg, previous: null, forgejoToken: 'tok', fetchImpl, now, log: quiet });
+  assert.equal(r.data.stars['o/r'].value, 1234);
+  assert.deepEqual({ total: r.data.prs['o/r'].total, merged: r.data.prs['o/r'].merged }, { total: 2, merged: 1 });
+  assert.equal(r.failures, 0);
+});
+
+test('Forgejo sin token o con PRs de otra persona: conserva el valor anterior', async () => {
+  const cfg = { stars: [], prs: [], author: 'me', forgejo: { base: 'https://fj.example', stars: ['o/r'], prs: ['o/r'], author: 'me' } };
+  const prev = { fetchedAt: '2026-01-01T00:00:00.000Z', stars: { 'o/r': { value: 9, fetchedAt: '2026-01-01T00:00:00.000Z' } }, prs: { 'o/r': { total: 4, merged: 3, fetchedAt: '2026-01-01T00:00:00.000Z' } } };
+  const withoutToken = await collect({ config: cfg, previous: prev, fetchImpl: async () => { throw new Error('no debería llamar'); }, now, log: quiet });
+  assert.deepEqual(withoutToken.data.stars, prev.stars);
+  assert.deepEqual(withoutToken.data.prs, prev.prs);
+  assert.equal(withoutToken.failures, 2);
+  const other = async (url) => (url.endsWith('/api/v1/repos/o/r') ? reply(200, { stars_count: 10 }) : reply(200, [{ user: { login: 'otro' }, pull_request: { merged: true } }], { 'x-total-count': '1' }));
+  const r = await collect({ config: cfg, previous: prev, forgejoToken: 'tok', fetchImpl: other, now, log: quiet });
+  assert.equal(r.data.stars['o/r'].value, 10);
+  assert.deepEqual(r.data.prs, prev.prs);
 });

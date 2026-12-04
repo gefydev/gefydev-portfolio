@@ -11,7 +11,77 @@ import { loadList, sanitize } from './check-titles.mjs';
 const API = 'https://api.github.com';
 const isCount = (n) => Number.isInteger(n) && n >= 0;
 
-export async function collect({ config, previous, token, fetchImpl = fetch, now = () => new Date(), log = console.log, timeoutMs = 8000 }) {
+// Forgejo (XCL se mudó de GitHub a git.xcl.st). La instancia pide sesión: hace falta un token de solo lectura.
+// Mismo formato de snapshot que GitHub, así las páginas no cambian: stars[repo].value y prs[repo].total/merged.
+export async function collectForgejo({ config, previous, token, fetchImpl = fetch, now = () => new Date(), log = console.log, timeoutMs = 8000 }) {
+  const fj = config?.forgejo;
+  const out = { stars: { ...previous?.stars }, prs: { ...previous?.prs } };
+  if (!fj?.base) return { data: out, calls: 0, failures: 0 };
+  const base = String(fj.base).replace(/\/+$/, '');
+  const author = String(fj.author || config.author || '').toLowerCase();
+  const at = now().toISOString();
+  let calls = 0;
+  let failures = 0;
+
+  async function get(path) {
+    calls += 1;
+    if (!token) throw new Error('sin FORGEJO_TOKEN');
+    const res = await fetchImpl(`${base}${path}`, {
+      headers: { accept: 'application/json', authorization: `token ${token}`, 'user-agent': 'portfolio-build' },
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res;
+  }
+
+  async function attempt(label, fn) {
+    try {
+      await fn();
+    } catch (error) {
+      failures += 1;
+      log(`[github-data] ${label}: ${error.message}; se conserva el valor anterior`);
+    }
+  }
+
+  for (const repo of fj.stars || []) {
+    await attempt(`stars de ${repo} (Forgejo)`, async () => {
+      const data = await (await get(`/api/v1/repos/${repo}`)).json();
+      if (!isCount(data?.stars_count)) throw new Error('respuesta inesperada');
+      out.stars[repo] = { value: data.stars_count, fetchedAt: at, source: base };
+    });
+  }
+
+  for (const repo of fj.prs || []) {
+    await attempt(`PRs en ${repo} (Forgejo)`, async () => {
+      // created_by filtra en el server; se valida igual cada PR para no contar los de otra persona
+      const q = `?state=all&type=pullrequests&created_by=${encodeURIComponent(fj.author || '')}&limit=50`;
+      const items = [];
+      let total = null;
+      for (let page = 1; page <= 10; page++) {
+        const res = await get(`/api/v1/repos/${repo}/issues${q}&page=${page}`);
+        const list = await res.json();
+        if (!Array.isArray(list)) throw new Error('respuesta inesperada');
+        if (total === null) {
+          const h = Number(res.headers.get('x-total-count'));
+          total = Number.isInteger(h) && h >= 0 ? h : null;
+        }
+        items.push(...list);
+        if (list.length < 50 || (total !== null && items.length >= total)) break;
+      }
+      for (const it of items) {
+        if (!it?.pull_request || String(it.user?.login || '').toLowerCase() !== author) throw new Error('el filtro por autor no se respetó');
+      }
+      const count = total ?? items.length;
+      const merged = items.filter((it) => it.pull_request?.merged === true).length;
+      if (merged > count) throw new Error('conteos incoherentes');
+      out.prs[repo] = { total: count, merged, fetchedAt: at, source: base };
+    });
+  }
+
+  return { data: out, calls, failures };
+}
+
+export async function collect({ config, previous, token, forgejoToken, fetchImpl = fetch, now = () => new Date(), log = console.log, timeoutMs = 8000 }) {
   const out = { fetchedAt: previous?.fetchedAt ?? null, stars: { ...previous?.stars }, prs: { ...previous?.prs } };
   const at = now().toISOString();
   let calls = 0;
@@ -92,6 +162,15 @@ export async function collect({ config, previous, token, fetchImpl = fetch, now 
     });
   }
 
+  // Forgejo (repos que ya no están en GitHub, como XCL): mismo snapshot, otra API
+  if (config.forgejo?.base) {
+    const forgejo = await collectForgejo({ config, previous: out, token: forgejoToken, fetchImpl, now, log, timeoutMs });
+    out.stars = forgejo.data.stars;
+    out.prs = forgejo.data.prs;
+    calls += forgejo.calls;
+    failures += forgejo.failures;
+  }
+
   // la fecha general solo avanza si todo se trajo en esta corrida: así nunca promete datos más nuevos que los que hay
   if (failures === 0) out.fetchedAt = at;
   return { data: out, calls, failures };
@@ -108,8 +187,8 @@ export async function main({ argv = process.argv.slice(2), env = process.env, lo
     } catch {
       log('[github-data] sin snapshot previo');
     }
-    const { data, calls, failures } = await collect({ config, previous, token: env.GITHUB_TOKEN, log, fetchImpl });
-    log(`[github-data] ${calls} llamadas, ${failures} fallos, token: ${env.GITHUB_TOKEN ? 'sí' : 'no'}, datos completos al ${data.fetchedAt ?? 'nunca'}`);
+    const { data, calls, failures } = await collect({ config, previous, token: env.GITHUB_TOKEN, forgejoToken: env.FORGEJO_TOKEN, log, fetchImpl });
+    log(`[github-data] ${calls} llamadas, ${failures} fallos, token GitHub: ${env.GITHUB_TOKEN ? 'sí' : 'no'}, token Forgejo: ${env.FORGEJO_TOKEN ? 'sí' : 'no'}, datos completos al ${data.fetchedAt ?? 'nunca'}`);
     if (argv.includes('--write') || env.VERCEL || env.CI) fs.writeFileSync(snapshotUrl, `${JSON.stringify(data, null, 2)}\n`);
     else log('[github-data] local sin --write: no se modifica el snapshot versionado');
   } catch (error) {

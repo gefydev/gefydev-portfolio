@@ -1,10 +1,6 @@
 {
   "fetchedAt": "2026-11-27T03:37:32.185Z",
   "stars": {
-    "xcl-dev/xcl": {
-      "value": 8625,
-      "fetchedAt": "2026-11-27T03:37:32.185Z"
-    },
     "gefydev/spotifust": {
       "value": 38,
       "fetchedAt": "2026-11-27T03:37:32.185Z"
@@ -28,18 +24,24 @@
     "REVENGE977/stremio-enhanced": {
       "value": 917,
       "fetchedAt": "2026-11-27T03:37:32.185Z"
+    },
+    "xcl/xcl": {
+      "value": 8625,
+      "fetchedAt": "2026-11-27T03:37:32.185Z",
+      "source": "https://git.xcl.st"
     }
   },
   "prs": {
-    "xcl-dev/xcl": {
-      "total": 43,
-      "merged": 35,
-      "fetchedAt": "2026-11-27T03:37:32.185Z"
-    },
     "REVENGE977/stremio-enhanced": {
       "total": 10,
       "merged": 8,
       "fetchedAt": "2026-11-27T03:37:32.185Z"
+    },
+    "xcl/xcl": {
+      "total": 43,
+      "merged": 35,
+      "fetchedAt": "2026-11-27T03:37:32.185Z",
+      "source": "https://git.xcl.st"
     }
   },
   "activity": {
