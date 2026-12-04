@@ -34,7 +34,7 @@ export function shortStars(n, lang) {
 }
 
 export function placeholders(snapshot, lang = 'en') {
-  const xcl = 'xcl-dev/xcl';
+  const xcl = 'xcl/xcl';
   const stremio = 'REVENGE977/stremio-enhanced';
   return {
     xcl_prs_merged: snapshot.prs?.[xcl]?.merged,
@@ -65,7 +65,7 @@ export function parse(md) {
 }
 
 // Trozos con estilo y enlace: **negrita**, [texto](url), y dominios o mails escritos sueltos.
-const INLINE = /\*\*(.+?)\*\*|\[([^\]]+)\]\((https?:\/\/[^)]+)\)|([\w.+-]+@[\w-]+\.[\w.]+)|((?:github\.com|linkedin\.com|gefy\.dev|spotifust\.gefy\.dev|cenba\.com\.ar|comidolar\.com\.ar)(?:\/[^\s·]*)?|(?:xcl-dev\/xcl|REVENGE977\/stremio-enhanced))/g;
+const INLINE = /\*\*(.+?)\*\*|\[([^\]]+)\]\((https?:\/\/[^)]+)\)|([\w.+-]+@[\w-]+\.[\w.]+)|((?:github\.com|git\.xcl\.st|linkedin\.com|gefy\.dev|spotifust\.gefy\.dev|cenba\.com\.ar|comidolar\.com\.ar)(?:\/[^\s·]*)?|(?:xcl\/xcl|REVENGE977\/stremio-enhanced))/g;
 export function runs(text) {
   const out = [];
   let last = 0;
@@ -75,8 +75,9 @@ export function runs(text) {
     else if (m[2]) out.push({ text: m[2], link: m[3] });
     else if (m[4]) out.push({ text: m[4], link: `mailto:${m[4]}` });
     else {
-      const repo = /^(xcl-dev|REVENGE977)\//.test(m[5]);
-      out.push({ text: m[5], link: repo ? `https://github.com/${m[5]}` : `https://${m[5]}` });
+      const github = /^REVENGE977\//.test(m[5]);
+      const forgejo = /^xcl\//.test(m[5]);
+      out.push({ text: m[5], link: github ? `https://github.com/${m[5]}` : forgejo ? `https://git.xcl.st/${m[5]}` : `https://${m[5]}` });
     }
     last = m.index + m[0].length;
   }

@@ -86,9 +86,9 @@ export const projects: Project[] = [
       es: 'Capa de compatibilidad open source, escrita en Rust, que corre en Windows juegos de Xbox Series X|S que ya tenés, sin emular la CPU: el código x64 corre nativo y los shaders RDNA2 se recompilan a DXIL sobre Direct3D 12. Aporto como contribuidor.',
       en: 'Open source compatibility layer, written in Rust, that runs Xbox Series X|S games you own on Windows with no CPU emulation: the x64 code runs natively and RDNA2 shaders are recompiled to DXIL on Direct3D 12. I contribute to it.',
     },
-    githubUrl: 'https://github.com/xcl-dev/xcl',
+    githubUrl: 'https://git.xcl.st/xcl/xcl',
     techTags: [techBadgeStyles.Rust, tag('Direct3D 12'), tag('HLSL / DXIL')],
-    stars: starsOf('xcl-dev/xcl'),
+    stars: starsOf('xcl/xcl'),
     badge: {
       es: 'Open Source',
       en: 'Open Source',
@@ -266,10 +266,10 @@ export const projects: Project[] = [
 export const openSourceContributions: OpenSourceContribution[] = [
   {
     repo: 'xcl',
-    author: 'xcl-dev',
-    url: 'https://github.com/xcl-dev/xcl',
-    stars: starsOf('xcl-dev/xcl'),
-    prsCount: mergedPrsOf('xcl-dev/xcl'),
+    author: 'xcl',
+    url: 'https://git.xcl.st/xcl/xcl',
+    stars: starsOf('xcl/xcl'),
+    prsCount: mergedPrsOf('xcl/xcl'),
     role: {
       es: 'Contribuidor',
       en: 'Contributor',
