@@ -53,8 +53,7 @@ jobs:
         env:
           FORGEJO_TOKEN: ${{ secrets.FORGEJO_TOKEN }}
         run: node scripts/github-data.mjs
-
-- name: Save manifest
+      - name: Save manifest
         if: hashFiles('.purge/manifest.json') != ''
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
