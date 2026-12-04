@@ -1,5 +1,6 @@
 ---
 import type { Project } from "../data/projects";
+import { siteName } from "../data/contribution-links.mjs";
 
 interface Props {
     project: Project;
@@ -13,8 +14,8 @@ const liveDemoAria =
         : `Visit live demo of ${project.name}`;
 const sourceCodeAria =
     lang === "es"
-        ? `Ver código fuente de ${project.name} en GitHub`
-        : `View source code of ${project.name} on GitHub`;
+        ? `Ver código fuente de ${project.name} en ${siteName(project.githubUrl)}`
+        : `View source code of ${project.name} on ${siteName(project.githubUrl)}`;
 const viewImageAria =
     lang === "es"
         ? `Ver imagen de ${project.name} en pantalla completa`

@@ -8,10 +8,13 @@ const host = (url) => {
   }
 };
 
+/** Nombre del sitio del repo según su host: GitHub o Forgejo */
+export const siteName = (url) => (host(url) === 'github.com' ? 'GitHub' : 'Forgejo');
+
 export function contributionLinks(item, lang) {
   const es = lang === 'es';
-  const github = host(item.url) === 'github.com';
-  const name = github ? 'GitHub' : 'Forgejo';
+  const name = siteName(item.url);
+  const github = name === 'GitHub';
   const links = [
     {
       kind: github ? 'github' : 'forgejo',
