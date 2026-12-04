@@ -38,6 +38,8 @@ export interface OpenSourceContribution {
   repo: string;
   author: string;
   url: string;
+  /** Copia archivada del repo, si el original no está disponible */
+  archiveUrl?: string;
   stars: number;
   prsCount?: number;
   role: {
@@ -268,6 +270,8 @@ export const openSourceContributions: OpenSourceContribution[] = [
     repo: 'xcl',
     author: 'xcl',
     url: 'https://git.xcl.st/xcl/xcl',
+    // el repo de GitHub (xcl-dev/xcl) está bloqueado (HTTP 451): copia de Wayback del 2/12/2026
+    archiveUrl: 'https://web.archive.org/web/20261202113125/https://github.com/xcl-dev/xcl/',
     stars: starsOf('xcl/xcl'),
     prsCount: mergedPrsOf('xcl/xcl'),
     role: {

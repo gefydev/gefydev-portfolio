@@ -2,6 +2,7 @@
 import { projects, openSourceContributions } from '../data/projects';
 import { translations } from '../data/translations';
 import { githubDate } from '../data/github';
+import { contributionLinks } from '../data/contribution-links.mjs';
 import ProjectCard from './ProjectCard.astro';
 
 interface Props {
@@ -97,15 +98,11 @@ const t = translations[lang];
               {item.techTags.map((tag) => <span>{tag.name}</span>)}
             </p>
             <div class="links">
-              <a
-                href={item.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="link ext"
-                aria-label={lang === 'es' ? `Ver repositorio ${item.repo} en GitHub y Forgejo` : `View ${item.repo} repository on GitHub and Forgejo`}
-              >
-                {lang === 'es' ? 'Ver en GitHub y Forgejo' : 'View on GitHub and Forgejo'}
-              </a>
+              {contributionLinks(item, lang).map((l) => (
+                <a href={l.href} target="_blank" rel="noopener noreferrer" class="link ext" aria-label={l.aria} data-link={l.kind}>
+                  {l.label}
+                </a>
+              ))}
             </div>
           </div>
         </li>
