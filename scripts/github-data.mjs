@@ -55,12 +55,22 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
     return res;
   }
 
-  // ¿terminó la lista? Página corta, o el total que informa el server ya se cubrió (así 500 exactos no es «más de 500»)
-  const terminoLista = (res, page, largo) => {
-    if (largo < 50) return true;
+  // Total que informa el server (X-Total-Count); null si no hay header o no es un número válido. Una sola lectura.
+  const totalInformado = (res) => {
     const raw = res.headers?.get?.('x-total-count');
-    const h = raw == null || raw === '' ? NaN : Number(raw); // sin header no se sabe: no se da por terminada
-    return Number.isInteger(h) && h >= 0 && page * 50 >= h;
+    if (raw == null || raw === '') return null;
+    const h = Number(raw);
+    return Number.isInteger(h) && h >= 0 ? h : null;
+  };
+  // ¿terminó la lista? Con total informado: cubierto = terminó; una página corta antes del total es lectura
+  // incompleta (error). Sin total: página corta = terminó, página llena = hay más.
+  const terminoLista = (total, acumulado, largo) => {
+    if (total !== null) {
+      if (acumulado >= total) return true;
+      if (largo < 50) throw new Error(`la lista terminó antes del total informado (${acumulado} de ${total}): lectura incompleta`);
+      return false;
+    }
+    return largo < 50;
   };
 
   // visibilidad de un repo (una sola llamada por repo): solo se publica lo de repos que Forgejo declara públicos
@@ -119,12 +129,9 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
         const res = await get(`/api/v1/repos/${repo}/issues${q}&page=${page}`);
         const list = await res.json();
         if (!Array.isArray(list)) throw new Error('respuesta inesperada');
-        if (total === null) {
-          const h = Number(res.headers.get('x-total-count'));
-          total = Number.isInteger(h) && h >= 0 ? h : null;
-        }
+        if (total === null) total = totalInformado(res);
         items.push(...list);
-        if (terminoLista(res, page, list.length) || (total !== null && items.length >= total)) { completo = true; break; }
+        if (terminoLista(total, items.length, list.length)) { completo = true; break; }
       }
       if (!completo) throw new Error(`demasiados PRs en ${repo} (más de 500): lectura incompleta`);
       for (const it of items) {
@@ -156,7 +163,7 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
         const res = await resp.json();
         if (!Array.isArray(res?.data)) throw new Error('respuesta inesperada');
         repos.push(...res.data);
-        if (terminoLista(resp, page, res.data.length)) { completo = true; break; }
+        if (terminoLista(totalInformado(resp), repos.length, res.data.length)) { completo = true; break; }
       }
       if (!completo) throw new Error('demasiados repos (más de 500): lectura incompleta');
       // el snapshot vive en un repo público: solo entran repos que Forgejo declara públicos (private === false).
@@ -168,16 +175,20 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
       const found = [];
       for (const full of publicos) {
         let completoRepo = false;
+        let nRepo = 0;
+        let totalRepo = null;
         for (let page = 1; page <= 10; page++) {
           const resp = await get(`/api/v1/repos/${full}/issues${q}&page=${page}`);
           const list = await resp.json();
           if (!Array.isArray(list)) throw new Error('respuesta inesperada');
+          nRepo += list.length;
+          if (totalRepo === null) totalRepo = totalInformado(resp);
           for (const it of list) {
             // el filtro del server no se da por hecho: cada PR tiene que ser del autor
             if (!it?.pull_request || String(it.user?.login || '').toLowerCase() !== author) throw new Error('el filtro por autor no se respetó');
             found.push([full, it]);
           }
-          if (terminoLista(resp, page, list.length)) { completoRepo = true; break; }
+          if (terminoLista(totalRepo, nRepo, list.length)) { completoRepo = true; break; }
         }
         if (!completoRepo) throw new Error(`demasiados PRs en ${full} (más de 500): lectura incompleta`);
       }
@@ -222,8 +233,9 @@ export async function collectEspejo({ config, previous, fetchImpl = fetch, now =
     const prevStars = previous?.stars?.[key];
     const prevPrs = previous?.prs?.[key];
     // sin partes guardadas (snapshot de antes de sumar): lo publicado venía de GitHub
-    let ghStars = part(prevStars, 'github') ?? (prevStars ? { value: prevStars.value, fetchedAt: prevStars.fetchedAt } : null);
-    let ghPrs = part(prevPrs, 'github') ?? (prevPrs ? { total: prevPrs.total, merged: prevPrs.merged, fetchedAt: prevPrs.fetchedAt } : null);
+    // con `parts`, un github null explícito significa «falta» (no se toma el total previo, que puede ser todo de Forgejo)
+    let ghStars = prevStars?.parts ? part(prevStars, 'github') : prevStars ? { value: prevStars.value, fetchedAt: prevStars.fetchedAt } : null;
+    let ghPrs = prevPrs?.parts ? part(prevPrs, 'github') : prevPrs ? { total: prevPrs.total, merged: prevPrs.merged, fetchedAt: prevPrs.fetchedAt } : null;
     let vivo = false;
     let omitidoGh = null;
     try {

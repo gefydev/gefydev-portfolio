@@ -487,3 +487,42 @@ test('Paginación: exactamente 500 repos con X-Total-Count 500 es lectura comple
   const r = await collect({ config: cfg, previous: null, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(fj) });
   assert.equal(r.failures, 0);
 });
+
+test('XCL: `parts.github: null` explícito es «falta», no se toma el total previo (de Forgejo) como GitHub', async () => {
+  const previo = {
+    fetchedAt: T0,
+    stars: { 'xcl/xcl': { value: 4, fetchedAt: T0, parts: { github: null, forgejo: { value: 4, fetchedAt: T0 } } } },
+    prs: { 'xcl/xcl': { total: 2, merged: 2, fetchedAt: T0, parts: { github: null, forgejo: { total: 2, merged: 2, fetchedAt: T0 } } } }
+  };
+  const gh = async (url) => (url.includes('/repos/xcl-dev/xcl') || url.includes('/search/') ? reply(451, {}) : null);
+  const fj = async (url) => (url.includes('/api/v1/repos/search') ? repoList() : url.endsWith('/api/v1/repos/xcl/xcl') ? reply(200, { private: true, stars_count: 4 }) : null);
+  const r = await collect({ config: xcl, previous: previo, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(gh, fj) });
+  assert.equal(r.failures, 1);
+  assert.equal(r.data.stars['xcl/xcl'], undefined);
+  assert.equal(r.data.prs['xcl/xcl'], undefined);
+});
+
+const prsPaginados = (paginas, header) => async (url) => {
+  if (url.includes('/api/v1/repos/search')) return repoList();
+  if (url.endsWith('/api/v1/repos/o/r')) return reply(200, { private: false, stars_count: 1 });
+  if (url.includes('/repos/o/r/issues?')) {
+    const n = Number(new URL(url).searchParams.get('page'));
+    const lista = paginas[n - 1] || [];
+    return reply(200, lista, header == null ? {} : { 'x-total-count': String(header) });
+  }
+  return null;
+};
+const nPrs = (desde, cuantos) => Array.from({ length: cuantos }, (_, i) => ({ number: desde + i, title: `p${desde + i}`, user: { login: 'me' }, pull_request: { merged: true, merged_at: '2026-12-01T00:00:00Z' } }));
+const cfgPrs = { stars: [], prs: [], author: 'me', activity: false, forgejo: { base: 'https://fj.example', stars: [], prs: ['o/r'], author: 'me' } };
+
+test('Paginación: sin X-Total-Count, 50 + 5 PRs se leen las dos páginas', async () => {
+  const r = await collect({ config: cfgPrs, previous: null, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(prsPaginados([nPrs(1, 50), nPrs(51, 5)], null)) });
+  assert.equal(r.failures, 0);
+  assert.deepEqual([r.data.prs['o/r'].total, r.data.prs['o/r'].merged], [55, 55]);
+});
+
+test('Paginación: una lista que termina antes del total informado es lectura incompleta (fallo), no un recorte silencioso', async () => {
+  const r = await collect({ config: cfgPrs, previous: null, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(prsPaginados([nPrs(1, 25)], 55)) });
+  assert.equal(r.failures, 1);
+  assert.equal(r.data.prs['o/r'], undefined);
+});
