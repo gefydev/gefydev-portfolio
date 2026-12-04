@@ -13,23 +13,34 @@ const isCount = (n) => Number.isInteger(n) && n >= 0;
 
 // Forgejo (XCL se mudó de GitHub a git.xcl.st). La instancia pide sesión: hace falta un token de solo lectura.
 // Mismo formato de snapshot que GitHub, así las páginas no cambian: stars[repo].value y prs[repo].total/merged.
+// Cloudflare le pone un desafío («Just a moment…», HTTP 403 con cf-mitigated: challenge) a las IP de datacenter
+// (GitHub Actions, Vercel): ahí Forgejo queda «omitido», no es un fallo, y se conserva lo último bueno. La lectura
+// real la hace el servidor de OpenBot (ver ESTADO.md del proyecto).
+const OMITIDO = Symbol('omitido');
 export async function collectForgejo({ config, previous, token, fetchImpl = fetch, now = () => new Date(), log = console.log, timeoutMs = 8000 }) {
   const fj = config?.forgejo;
   const out = { stars: { ...previous?.stars }, prs: { ...previous?.prs }, activity: null };
-  if (!fj?.base) return { data: out, calls: 0, failures: 0 };
+  // lo que se leyó de verdad en esta corrida (sin mezclar con lo conservado)
+  const live = { stars: {}, prs: {} };
+  if (!fj?.base) return { data: out, calls: 0, failures: 0, skipped: 0, live };
   const base = String(fj.base).replace(/\/+$/, '');
   const author = String(fj.author || config.author || '').toLowerCase();
   const at = now().toISOString();
   let calls = 0;
   let failures = 0;
+  let skipped = 0;
 
   async function get(path) {
+    if (!token) throw Object.assign(new Error('sin FORGEJO_TOKEN'), { [OMITIDO]: true });
     calls += 1;
-    if (!token) throw new Error('sin FORGEJO_TOKEN');
     const res = await fetchImpl(`${base}${path}`, {
       headers: { accept: 'application/json', authorization: `token ${token}`, 'user-agent': 'portfolio-build' },
       signal: AbortSignal.timeout(timeoutMs)
     });
+    const challenge = res.headers?.get?.('cf-mitigated') === 'challenge';
+    if (challenge || (res.status === 403 && /text\/html/i.test(res.headers?.get?.('content-type') || ''))) {
+      throw Object.assign(new Error('desafío de Cloudflare (IP de datacenter)'), { [OMITIDO]: true });
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res;
   }
@@ -38,6 +49,11 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
     try {
       await fn();
     } catch (error) {
+      if (error?.[OMITIDO]) {
+        skipped += 1;
+        log(`[github-data] ${label}: omitido (${error.message}); se conserva el valor anterior`);
+        return;
+      }
       failures += 1;
       log(`[github-data] ${label}: ${error.message}; se conserva el valor anterior`);
     }
@@ -47,7 +63,7 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
     await attempt(`stars de ${repo} (Forgejo)`, async () => {
       const data = await (await get(`/api/v1/repos/${repo}`)).json();
       if (!isCount(data?.stars_count)) throw new Error('respuesta inesperada');
-      out.stars[repo] = { value: data.stars_count, fetchedAt: at, source: base };
+      out.stars[repo] = live.stars[repo] = { value: data.stars_count, fetchedAt: at, source: base };
     });
   }
 
@@ -74,7 +90,7 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
       const count = total ?? items.length;
       const mergedItems = items.filter((it) => it.pull_request?.merged === true && it.pull_request?.merged_at);
       if (mergedItems.length > count) throw new Error('conteos incoherentes');
-      out.prs[repo] = { total: count, merged: mergedItems.length, fetchedAt: at, source: base };
+      out.prs[repo] = live.prs[repo] = { total: count, merged: mergedItems.length, fetchedAt: at, source: base };
       // mismos PRs para "cada cuadro es un PR": el numero y el titulo son los de siempre, el link apunta a Forgejo
       out.activity = mergedItems.map((it) => ({
         repo,
@@ -86,7 +102,71 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
     });
   }
 
-  return { data: out, calls, failures };
+  return { data: out, calls, failures, skipped, live };
+}
+
+// XCL vive en dos lugares: lo que quedó en GitHub (config.forgejo.github[repo]) y lo nuevo en Forgejo. El sitio
+// muestra la SUMA. Cada parte guarda su último valor bueno en snapshot[...].parts y solo se pisa con una lectura
+// válida: un error, un repo bloqueado (HTTP 451), archivado o que responde 0 de golpe nunca baja la cuenta.
+const part = (entry, which) => entry?.parts?.[which] ?? null;
+
+export async function collectEspejo({ config, previous, fetchImpl = fetch, now = () => new Date(), log = console.log, timeoutMs = 8000, token, live }) {
+  const fj = config?.forgejo;
+  const espejos = fj?.github || {};
+  const at = now().toISOString();
+  const out = { stars: {}, prs: {}, items: [] };
+  let calls = 0;
+
+  async function get(path) {
+    calls += 1;
+    const headers = { accept: 'application/vnd.github+json', 'user-agent': 'portfolio-build', 'x-github-api-version': '2022-11-28' };
+    if (token) headers.authorization = `Bearer ${token}`;
+    const res = await fetchImpl(`${API}${path}`, { headers, signal: AbortSignal.timeout(timeoutMs) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  for (const [key, gh] of Object.entries(espejos)) {
+    const prevStars = previous?.stars?.[key];
+    const prevPrs = previous?.prs?.[key];
+    // sin partes guardadas (snapshot de antes de sumar): lo publicado venía de GitHub
+    let ghStars = part(prevStars, 'github') ?? (prevStars ? { value: prevStars.value, fetchedAt: prevStars.fetchedAt } : null);
+    let ghPrs = part(prevPrs, 'github') ?? (prevPrs ? { total: prevPrs.total, merged: prevPrs.merged, fetchedAt: prevPrs.fetchedAt } : null);
+    let vivo = false;
+    try {
+      const repo = await get(`/repos/${gh}`);
+      if (repo.private || repo.archived || repo.disabled || !isCount(repo.stargazers_count)) throw new Error('archivado, privado o respuesta inesperada');
+      vivo = true;
+      // 0 de golpe sobre un valor bueno es un error de lectura, no un dato
+      if (!(repo.stargazers_count === 0 && ghStars?.value > 0)) ghStars = { value: repo.stargazers_count, fetchedAt: at };
+      else log(`[github-data] stars de ${gh}: 0 sobre ${ghStars.value}; se conserva el último valor bueno`);
+    } catch (error) {
+      log(`[github-data] ${gh} (GitHub) no está disponible (${error.message}); se usa el último valor bueno`);
+    }
+    if (vivo) {
+      try {
+        const count = async (extra) => {
+          const q = encodeURIComponent(`is:pr is:public author:${config.author} repo:${gh}${extra}`);
+          const data = await get(`/search/issues?per_page=1&q=${q}`);
+          if (data.incomplete_results || !isCount(data.total_count)) throw new Error('búsqueda incompleta');
+          return data.total_count;
+        };
+        const total = await count('');
+        const merged = await count(' is:merged');
+        if (merged > total) throw new Error('conteos incoherentes');
+        if (total === 0 && ghPrs?.total > 0) log(`[github-data] PRs en ${gh}: 0 sobre ${ghPrs.total}; se conserva el último valor bueno`);
+        else ghPrs = { total, merged, fetchedAt: at };
+      } catch (error) {
+        log(`[github-data] PRs en ${gh} (GitHub): ${error.message}; se usa el último valor bueno`);
+      }
+    }
+    const fjStars = live?.stars?.[key] ?? part(prevStars, 'forgejo') ?? { value: 0, fetchedAt: null };
+    const fjPrs = live?.prs?.[key] ?? part(prevPrs, 'forgejo') ?? { total: 0, merged: 0, fetchedAt: null };
+    const newest = (...xs) => xs.map((x) => x?.fetchedAt).filter(Boolean).sort().pop() ?? at;
+    out.stars[key] = { value: (ghStars?.value ?? 0) + fjStars.value, fetchedAt: newest(ghStars, fjStars), parts: { github: ghStars, forgejo: fjStars } };
+    out.prs[key] = { total: (ghPrs?.total ?? 0) + fjPrs.total, merged: (ghPrs?.merged ?? 0) + fjPrs.merged, fetchedAt: newest(ghPrs, fjPrs), parts: { github: ghPrs, forgejo: fjPrs } };
+  }
+  return { data: out, calls };
 }
 
 export async function collect({ config, previous, token, forgejoToken, fetchImpl = fetch, now = () => new Date(), log = console.log, timeoutMs = 8000 }) {
@@ -177,14 +257,35 @@ export async function collect({ config, previous, token, forgejoToken, fetchImpl
     out.prs = forgejo.data.prs;
     calls += forgejo.calls;
     failures += forgejo.failures;
+    // repos con parte en GitHub y parte en Forgejo: se suman las dos, cada una con su último valor bueno
+    if (config.forgejo.github) {
+      const espejo = await collectEspejo({ config, previous, fetchImpl, now, log, timeoutMs, token, live: forgejo.live });
+      Object.assign(out.stars, espejo.data.stars);
+      Object.assign(out.prs, espejo.data.prs);
+      calls += espejo.calls;
+    }
     // La actividad de GitHub ya no trae XCL: se conserva la historica del snapshot y se suman
     // los PRs de Forgejo, sin repetir por numero.
     const carried = (previous?.activity?.items || []).filter((i) => i?.url && String(i.url).startsWith(String(config.forgejo.base).replace(/\/+$/, '')));
-    const merged = [...(out.activity?.items || []), ...carried, ...(forgejo.data.activity || [])];
+    // los PRs de GitHub del repo espejo (xcl-dev/xcl) cuentan como del repo de Forgejo (xcl/xcl)
+    const alias = Object.fromEntries(Object.entries(config.forgejo.github || {}).map(([k, gh]) => [gh, k]));
+    const fromGithub = (out.activity?.items || []).map((i) => (alias[i.repo] ? { ...i, repo: alias[i.repo], url: i.url || `https://github.com/${i.repo}/pull/${i.number}` } : i));
+    const merged = [...(forgejo.data.activity || []), ...carried, ...fromGithub];
     if (merged.length) {
-      const byKey = new Map();
-      for (const i of merged) if (i?.repo && isCount(i.number) && i.mergedAt) byKey.set(`${i.repo}#${i.number}`, i);
-      const items = [...byKey.values()].sort((a, b) => a.mergedAt.localeCompare(b.mergedAt) || a.number - b.number);
+      // un mismo PR en las dos fuentes (migrado con su número y título, o con la misma fecha de fusión) cuenta una vez
+      const seen = new Set();
+      const norm = (t) => String(t || '').trim().toLowerCase();
+      const unique = [];
+      for (const i of merged) {
+        if (!(i?.repo && isCount(i.number) && i.mergedAt)) continue;
+        const a = `${i.repo}#${i.number}|${norm(i.title)}`;
+        const b = `${i.repo}|${norm(i.title)}|${i.mergedAt}`;
+        const c = `${i.repo}#${i.number}`;
+        if (seen.has(a) || seen.has(b) || seen.has(c)) continue;
+        seen.add(a); seen.add(b); seen.add(c);
+        unique.push(i);
+      }
+      const items = unique.sort((a, b) => a.mergedAt.localeCompare(b.mergedAt) || a.number - b.number);
       out.activity = { total: items.length, items, fetchedAt: out.activity?.fetchedAt || at };
     }
   }

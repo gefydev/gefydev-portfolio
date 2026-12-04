@@ -90,7 +90,7 @@ test('Forgejo sin token o con PRs de otra persona: conserva el valor anterior', 
   const withoutToken = await collect({ config: cfg, previous: prev, fetchImpl: async () => { throw new Error('no debería llamar'); }, now, log: quiet });
   assert.deepEqual(withoutToken.data.stars, prev.stars);
   assert.deepEqual(withoutToken.data.prs, prev.prs);
-  assert.equal(withoutToken.failures, 2);
+  assert.equal(withoutToken.failures, 0); // sin token queda omitido, no es un fallo
   const other = async (url) => (url.endsWith('/api/v1/repos/o/r') ? reply(200, { stars_count: 10 }) : reply(200, [{ user: { login: 'otro' }, pull_request: { merged: true } }], { 'x-total-count': '1' }));
   const r = await collect({ config: cfg, previous: prev, forgejoToken: 'tok', fetchImpl: other, now, log: quiet });
   assert.equal(r.data.stars['o/r'].value, 10);
@@ -117,4 +117,104 @@ test('actividad: conserva los PRs historicos de Forgejo y suma los nuevos sin re
   assert.deepEqual(r.data.activity.items.map((i) => i.number), [3, 9]);
   assert.equal(r.data.activity.total, 2);
   assert.equal(r.data.activity.fetchedAt, '2026-11-27T00:00:00.000Z'); // no promete datos mas nuevos que GitHub
+});
+
+// --- XCL: GitHub + Forgejo, se suman ---
+const xcl = { stars: [], prs: [], author: 'me', activity: false, forgejo: { base: 'https://fj.example', stars: ['xcl/xcl'], prs: ['xcl/xcl'], author: 'me', github: { 'xcl/xcl': 'xcl-dev/xcl' } } };
+const T0 = '2026-11-27T00:00:00.000Z';
+const antes = {
+  fetchedAt: T0,
+  stars: { 'xcl/xcl': { value: 8625, fetchedAt: T0, parts: { github: { value: 8625, fetchedAt: T0 }, forgejo: { value: 3, fetchedAt: T0 } } } },
+  prs: { 'xcl/xcl': { total: 43, merged: 35, fetchedAt: T0, parts: { github: { total: 43, merged: 35, fetchedAt: T0 }, forgejo: { total: 2, merged: 1, fetchedAt: T0 } } } }
+};
+const forgejoOk = (stars, prs) => async (url) => {
+  if (url.startsWith('https://fj.example/api/v1/repos/xcl/xcl') && !url.includes('/issues')) return reply(200, { stars_count: stars });
+  if (url.includes('/issues?')) return reply(200, prs, { 'x-total-count': String(prs.length) });
+  return null;
+};
+const pr = (number, title, at, merged = true) => ({ number, title, user: { login: 'me' }, pull_request: { merged, merged_at: merged ? at : null } });
+const githubVivo = (stars, total, merged) => async (url) => {
+  if (url.endsWith('/repos/xcl-dev/xcl')) return reply(200, { stargazers_count: stars, private: false, archived: false });
+  if (url.includes('/search/')) return reply(200, { total_count: url.includes('merged') ? merged : total, incomplete_results: false });
+  return null;
+};
+const juntos = (...fns) => async (url, o) => { for (const f of fns) { const r = await f(url, o); if (r) return r; } throw new Error(`inesperada ${url}`); };
+
+test('XCL suma GitHub + Forgejo: estrellas, PRs totales y fusionados', async () => {
+  const r = await collect({ config: xcl, previous: antes, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(githubVivo(9000, 50, 40), forgejoOk(7, [pr(1, 'a', '2026-12-01T00:00:00Z'), pr(2, 'b', '2026-12-02T00:00:00Z', false)])) });
+  assert.equal(r.data.stars['xcl/xcl'].value, 9007);
+  assert.deepEqual([r.data.prs['xcl/xcl'].total, r.data.prs['xcl/xcl'].merged], [52, 41]);
+  assert.deepEqual(r.data.stars['xcl/xcl'].parts.github.value, 9000);
+  assert.equal(r.data.stars['xcl/xcl'].parts.forgejo.value, 7);
+  assert.equal(r.failures, 0);
+  assert.equal(r.data.fetchedAt, '2026-02-02T00:00:00.000Z');
+});
+
+test('XCL: GitHub bloqueado (451), archivado o que responde 0 conserva el último valor bueno; nunca pisa con 0', async () => {
+  const fj = forgejoOk(7, [pr(1, 'a', '2026-12-01T00:00:00Z')]);
+  const casos = {
+    451: async (url) => (url.includes('/repos/xcl-dev/xcl') || url.includes('/search/') ? reply(451, {}) : null),
+    archivado: async (url) => (url.endsWith('/repos/xcl-dev/xcl') ? reply(200, { stargazers_count: 1, private: false, archived: true }) : null),
+    cero: githubVivo(0, 0, 0),
+    'búsqueda rota': async (url) => (url.endsWith('/repos/xcl-dev/xcl') ? reply(200, { stargazers_count: 9100, private: false, archived: false }) : url.includes('/search/') ? reply(200, { total_count: 5, incomplete_results: true }) : null)
+  };
+  for (const [nombre, gh] of Object.entries(casos)) {
+    const r = await collect({ config: xcl, previous: antes, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(gh, fj) });
+    const esperadoStars = nombre === 'búsqueda rota' ? 9100 + 7 : 8625 + 7;
+    assert.equal(r.data.stars['xcl/xcl'].value, esperadoStars, nombre);
+    assert.deepEqual([r.data.prs['xcl/xcl'].total, r.data.prs['xcl/xcl'].merged], [43 + 1, 35 + 1], nombre);
+    assert.equal(r.failures, 0, nombre);
+  }
+});
+
+test('XCL: Forgejo con desafío de Cloudflare o sin token queda omitido: se suma lo último bueno y la fecha general avanza', async () => {
+  const challenge = async (url) => (url.startsWith('https://fj.example') ? reply(403, {}, { 'cf-mitigated': 'challenge', 'content-type': 'text/html' }) : null);
+  const gh = async (url) => (url.includes('/xcl-dev/xcl') || url.includes('/search/') ? reply(451, {}) : null);
+  const logs = [];
+  const r = await collect({ config: xcl, previous: antes, forgejoToken: 'tok', now, log: (m) => logs.push(m), fetchImpl: juntos(challenge, gh) });
+  assert.equal(r.data.stars['xcl/xcl'].value, 8625 + 3);
+  assert.deepEqual([r.data.prs['xcl/xcl'].total, r.data.prs['xcl/xcl'].merged], [45, 36]);
+  assert.equal(r.failures, 0);
+  assert.equal(r.data.fetchedAt, '2026-02-02T00:00:00.000Z');
+  assert.match(logs.join('\n'), /omitido \(desafío de Cloudflare/);
+  const sinToken = await collect({ config: xcl, previous: antes, now, log: quiet, fetchImpl: gh });
+  assert.equal(sinToken.data.stars['xcl/xcl'].value, 8625 + 3);
+  assert.equal(sinToken.failures, 0);
+});
+
+test('XCL: un snapshot de antes de sumar (sin partes) toma lo publicado como la parte de GitHub', async () => {
+  const viejo = { fetchedAt: T0, stars: { 'xcl/xcl': { value: 8625, fetchedAt: T0 } }, prs: { 'xcl/xcl': { total: 43, merged: 35, fetchedAt: T0 } } };
+  const r = await collect({ config: xcl, previous: viejo, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(async (url) => (url.includes('xcl-dev') || url.includes('/search/') ? reply(451, {}) : null), forgejoOk(0, [])) });
+  assert.equal(r.data.stars['xcl/xcl'].value, 8625);
+  assert.deepEqual([r.data.prs['xcl/xcl'].total, r.data.prs['xcl/xcl'].merged], [43, 35]);
+  assert.deepEqual(r.data.stars['xcl/xcl'].parts.github, { value: 8625, fetchedAt: T0 });
+});
+
+test('XCL actividad: combina los PRs de las dos fuentes sin repetir el que está en las dos', async () => {
+  const cfg = { ...xcl, activity: true };
+  const previo = { ...antes, activity: { total: 1, items: [{ repo: 'xcl/xcl', number: 3, title: 'Viejo', mergedAt: '2026-11-20T00:00:00Z', url: 'https://fj.example/xcl/xcl/pulls/3' }], fetchedAt: T0 } };
+  const gh = async (url) => {
+    if (url.endsWith('/repos/xcl-dev/xcl')) return reply(200, { stargazers_count: 8700, private: false, archived: false });
+    if (url.includes('/search/issues?per_page=100')) return reply(200, { total_count: 2, incomplete_results: false, items: [
+      { number: 3, title: 'viejo', repository_url: 'https://api.github.com/repos/xcl-dev/xcl', pull_request: { merged_at: '2026-11-20T00:00:00Z' } },
+      { number: 5, title: 'solo en GitHub', repository_url: 'https://api.github.com/repos/xcl-dev/xcl', pull_request: { merged_at: '2026-11-22T00:00:00Z' } }
+    ] });
+    if (url.includes('/search/')) return reply(200, { total_count: url.includes('merged') ? 36 : 44, incomplete_results: false });
+    return null;
+  };
+  const r = await collect({ config: cfg, previous: previo, forgejoToken: 'tok', now, log: quiet, fetchImpl: juntos(gh, forgejoOk(2, [pr(3, 'Viejo', '2026-11-20T00:00:00Z'), pr(9, 'Solo en Forgejo', '2026-12-02T00:00:00Z')])) });
+  assert.deepEqual(r.data.activity.items.map((i) => `${i.repo}#${i.number}`), ['xcl/xcl#3', 'xcl/xcl#5', 'xcl/xcl#9']);
+  assert.equal(r.data.activity.total, 3);
+  assert.equal(r.data.stars['xcl/xcl'].value, 8702);
+});
+
+test('el snapshot versionado trae las partes de XCL y la suma coincide', () => {
+  const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
+  const snap = JSON.parse(read('../src/data/github-snapshot.json'));
+  const s = snap.stars['xcl/xcl'];
+  const p = snap.prs['xcl/xcl'];
+  assert.equal(s.value, s.parts.github.value + s.parts.forgejo.value);
+  assert.equal(p.total, p.parts.github.total + p.parts.forgejo.total);
+  assert.equal(p.merged, p.parts.github.merged + p.parts.forgejo.merged);
+  assert.ok(s.value >= 8625 && p.merged >= 35, 'XCL no puede bajar de los últimos valores buenos de GitHub');
 });

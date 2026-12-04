@@ -1,47 +1,69 @@
 {
-  "fetchedAt": "2026-11-27T03:37:32.185Z",
+  "fetchedAt": "2026-12-04T05:55:27.616Z",
   "stars": {
     "gefydev/spotifust": {
-      "value": 38,
-      "fetchedAt": "2026-11-27T03:37:32.185Z"
+      "value": 39,
+      "fetchedAt": "2026-12-04T05:55:27.616Z"
     },
     "gefydev/ComiDolar": {
       "value": 3,
-      "fetchedAt": "2026-11-27T03:37:32.185Z"
+      "fetchedAt": "2026-12-04T05:55:27.616Z"
     },
     "gefydev/genacleaner": {
       "value": 0,
-      "fetchedAt": "2026-11-27T03:37:32.185Z"
+      "fetchedAt": "2026-12-04T05:55:27.616Z"
     },
     "gefydev/412": {
       "value": 0,
-      "fetchedAt": "2026-11-27T03:37:32.185Z"
+      "fetchedAt": "2026-12-04T05:55:27.616Z"
     },
     "gefydev/BlackMaps-Website": {
       "value": 1,
-      "fetchedAt": "2026-11-27T03:37:32.185Z"
+      "fetchedAt": "2026-12-04T05:55:27.616Z"
     },
     "REVENGE977/stremio-enhanced": {
-      "value": 917,
-      "fetchedAt": "2026-11-27T03:37:32.185Z"
+      "value": 919,
+      "fetchedAt": "2026-12-04T05:55:27.616Z"
     },
     "xcl/xcl": {
       "value": 8625,
-      "fetchedAt": "2026-11-27T03:37:32.185Z",
-      "source": "https://git.xcl.st"
+      "fetchedAt": "2026-12-04T05:55:30.243Z",
+      "parts": {
+        "github": {
+          "value": 8625,
+          "fetchedAt": "2026-11-27T03:37:32.185Z"
+        },
+        "forgejo": {
+          "value": 0,
+          "fetchedAt": "2026-12-04T05:55:30.243Z",
+          "source": "https://git.xcl.st"
+        }
+      }
     }
   },
   "prs": {
     "REVENGE977/stremio-enhanced": {
       "total": 10,
       "merged": 8,
-      "fetchedAt": "2026-11-27T03:37:32.185Z"
+      "fetchedAt": "2026-12-04T05:55:27.616Z"
     },
     "xcl/xcl": {
       "total": 43,
       "merged": 35,
-      "fetchedAt": "2026-11-27T03:37:32.185Z",
-      "source": "https://git.xcl.st"
+      "fetchedAt": "2026-12-04T05:55:30.243Z",
+      "parts": {
+        "github": {
+          "total": 43,
+          "merged": 35,
+          "fetchedAt": "2026-11-27T03:37:32.185Z"
+        },
+        "forgejo": {
+          "total": 0,
+          "merged": 0,
+          "fetchedAt": "2026-12-04T05:55:30.243Z",
+          "source": "https://git.xcl.st"
+        }
+      }
     }
   },
   "activity": {
@@ -359,6 +381,6 @@
         "url": "https://git.xcl.st/xcl/xcl/pulls/174"
       }
     ],
-    "fetchedAt": "2026-11-27T03:37:32.185Z"
+    "fetchedAt": "2026-12-04T05:55:27.616Z"
   }
 }

@@ -20,6 +20,9 @@
     "prs": [
       "xcl/xcl"
     ],
-    "author": "gefydev"
+    "author": "gefydev",
+    "github": {
+      "xcl/xcl": "xcl-dev/xcl"
+    }
   }
 }
