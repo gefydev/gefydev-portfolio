@@ -14,7 +14,7 @@ const t = translations[lang].activity;
 const data = buildActivity(sanitize((snapshot as any).activity, { list: loadList(), exclude: (config as any).exclude || [], warn: () => {} }));
 const locale = lang === "es" ? "es-AR" : "en-US";
 const date = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(iso));
-const short = (repo: string) => (repo === "xcl-dev/xcl" ? repo : repo.split("/")[1]);
+const short = (repo: string) => (repo === "xcl/xcl" ? "xcl" : repo.split("/")[1]);
 const search = "https://github.com/search?q=is%3Apr+is%3Amerged+author%3Agefydev+-user%3Agefydev&type=pullrequests";
 ---
 

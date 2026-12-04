@@ -15,7 +15,7 @@ const isCount = (n) => Number.isInteger(n) && n >= 0;
 // Mismo formato de snapshot que GitHub, así las páginas no cambian: stars[repo].value y prs[repo].total/merged.
 export async function collectForgejo({ config, previous, token, fetchImpl = fetch, now = () => new Date(), log = console.log, timeoutMs = 8000 }) {
   const fj = config?.forgejo;
-  const out = { stars: { ...previous?.stars }, prs: { ...previous?.prs } };
+  const out = { stars: { ...previous?.stars }, prs: { ...previous?.prs }, activity: null };
   if (!fj?.base) return { data: out, calls: 0, failures: 0 };
   const base = String(fj.base).replace(/\/+$/, '');
   const author = String(fj.author || config.author || '').toLowerCase();
@@ -72,9 +72,17 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
         if (!it?.pull_request || String(it.user?.login || '').toLowerCase() !== author) throw new Error('el filtro por autor no se respetó');
       }
       const count = total ?? items.length;
-      const merged = items.filter((it) => it.pull_request?.merged === true).length;
-      if (merged > count) throw new Error('conteos incoherentes');
-      out.prs[repo] = { total: count, merged, fetchedAt: at, source: base };
+      const mergedItems = items.filter((it) => it.pull_request?.merged === true && it.pull_request?.merged_at);
+      if (mergedItems.length > count) throw new Error('conteos incoherentes');
+      out.prs[repo] = { total: count, merged: mergedItems.length, fetchedAt: at, source: base };
+      // mismos PRs para "cada cuadro es un PR": el numero y el titulo son los de siempre, el link apunta a Forgejo
+      out.activity = mergedItems.map((it) => ({
+        repo,
+        number: it.number,
+        title: String(it.title || '').slice(0, 200),
+        mergedAt: it.pull_request.merged_at,
+        url: `${base}/${repo}/pulls/${it.number}`
+      }));
     });
   }
 
@@ -169,6 +177,16 @@ export async function collect({ config, previous, token, forgejoToken, fetchImpl
     out.prs = forgejo.data.prs;
     calls += forgejo.calls;
     failures += forgejo.failures;
+    // La actividad de GitHub ya no trae XCL: se conserva la historica del snapshot y se suman
+    // los PRs de Forgejo, sin repetir por numero.
+    const carried = (previous?.activity?.items || []).filter((i) => i?.url && String(i.url).startsWith(String(config.forgejo.base).replace(/\/+$/, '')));
+    const merged = [...(out.activity?.items || []), ...carried, ...(forgejo.data.activity || [])];
+    if (merged.length) {
+      const byKey = new Map();
+      for (const i of merged) if (i?.repo && isCount(i.number) && i.mergedAt) byKey.set(`${i.repo}#${i.number}`, i);
+      const items = [...byKey.values()].sort((a, b) => a.mergedAt.localeCompare(b.mergedAt) || a.number - b.number);
+      out.activity = { total: items.length, items, fetchedAt: out.activity?.fetchedAt || at };
+    }
   }
 
   // la fecha general solo avanza si todo se trajo en esta corrida: así nunca promete datos más nuevos que los que hay

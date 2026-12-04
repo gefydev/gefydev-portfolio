@@ -105,3 +105,12 @@ test('los títulos versionados no nombran nada y la lista no está en texto', ()
   const stored = JSON.parse(read('../src/data/blocked-hashes.json')).hashes;
   assert.ok(stored.length >= 10 && stored.every((h) => /^[0-9a-f]{64}$/.test(h)));
 });
+
+test('actividad: usa el link del PR si viene (XCL en Forgejo) y arma el de GitHub si no', () => {
+  const a = buildActivity({ total: 2, fetchedAt: '2026-12-03T00:00:00Z', items: [
+    { repo: 'xcl/xcl', number: 47, title: 'VFS: x', mergedAt: '2026-11-22T21:41:50Z', url: 'https://git.xcl.st/xcl/xcl/pulls/47' },
+    { repo: 'a/b', number: 3, title: 'fix: y', mergedAt: '2026-11-23T21:41:50Z' }
+  ] });
+  assert.equal(a.cells[0].url, 'https://git.xcl.st/xcl/xcl/pulls/47');
+  assert.equal(a.cells[1].url, 'https://github.com/a/b/pull/3');
+});

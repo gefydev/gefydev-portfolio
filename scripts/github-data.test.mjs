@@ -71,14 +71,16 @@ test('Forgejo: stars y PRs del autor, mismas claves que GitHub', async () => {
   const fetchImpl = async (url) => {
     if (url.endsWith('/api/v1/repos/o/r')) return reply(200, { stars_count: 1234 });
     if (url.includes('/issues?')) return reply(200, [
-      { user: { login: 'me' }, pull_request: { merged: true } },
-      { user: { login: 'me' }, pull_request: { merged: false } }
+      { number: 7, title: 'uno', user: { login: 'me' }, pull_request: { merged: true, merged_at: '2026-12-01T10:00:00Z' } },
+      { number: 8, title: 'dos', user: { login: 'me' }, pull_request: { merged: false, merged_at: null } }
     ], { 'x-total-count': '2' });
     throw new Error(`inesperada ${url}`);
   };
   const r = await collect({ config: cfg, previous: null, forgejoToken: 'tok', fetchImpl, now, log: quiet });
   assert.equal(r.data.stars['o/r'].value, 1234);
   assert.deepEqual({ total: r.data.prs['o/r'].total, merged: r.data.prs['o/r'].merged }, { total: 2, merged: 1 });
+  assert.deepEqual(r.data.activity.items, [{ repo: 'o/r', number: 7, title: 'uno', mergedAt: '2026-12-01T10:00:00Z', url: 'https://fj.example/o/r/pulls/7' }]);
+  assert.equal(r.data.activity.total, 1);
   assert.equal(r.failures, 0);
 });
 
@@ -93,4 +95,26 @@ test('Forgejo sin token o con PRs de otra persona: conserva el valor anterior', 
   const r = await collect({ config: cfg, previous: prev, forgejoToken: 'tok', fetchImpl: other, now, log: quiet });
   assert.equal(r.data.stars['o/r'].value, 10);
   assert.deepEqual(r.data.prs, prev.prs);
+});
+
+test('actividad: conserva los PRs historicos de Forgejo y suma los nuevos sin repetir', async () => {
+  const cfg = { stars: [], prs: [], author: 'me', activity: false, forgejo: { base: 'https://fj.example', stars: [], prs: ['o/r'], author: 'me' } };
+  const prev = {
+    fetchedAt: '2026-11-27T00:00:00.000Z',
+    stars: {},
+    prs: {},
+    activity: { total: 1, items: [{ repo: 'o/r', number: 3, title: 'viejo', mergedAt: '2026-11-20T00:00:00Z', url: 'https://fj.example/o/r/pulls/3' }], fetchedAt: '2026-11-27T00:00:00.000Z' }
+  };
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/api/v1/repos/o/r')) return reply(200, { stars_count: 1 });
+    if (url.includes('/issues?')) return reply(200, [
+      { number: 3, title: 'viejo', user: { login: 'me' }, pull_request: { merged: true, merged_at: '2026-11-20T00:00:00Z' } },
+      { number: 9, title: 'nuevo', user: { login: 'me' }, pull_request: { merged: true, merged_at: '2026-12-02T00:00:00Z' } }
+    ], { 'x-total-count': '2' });
+    throw new Error(`inesperada ${url}`);
+  };
+  const r = await collect({ config: cfg, previous: prev, forgejoToken: 'tok', fetchImpl, now, log: quiet });
+  assert.deepEqual(r.data.activity.items.map((i) => i.number), [3, 9]);
+  assert.equal(r.data.activity.total, 2);
+  assert.equal(r.data.activity.fetchedAt, '2026-11-27T00:00:00.000Z'); // no promete datos mas nuevos que GitHub
 });

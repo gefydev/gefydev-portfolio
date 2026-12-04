@@ -143,8 +143,8 @@ export const translations: Record<'es' | 'en', TranslationDict> = {
       last: 'Último PR fusionado',
       focus: 'Foco',
       total: 'Total',
-      all: (n) => `Ver los ${n} en GitHub`,
-      data: 'Datos de GitHub al',
+      all: (n) => `Ver los ${n} en GitHub y Forgejo`,
+      data: 'Datos de GitHub y Forgejo al',
     },
     meta: {
       title: 'GefyDev (Genaro Febbo Yapur) — Desarrollador Full-Stack',
@@ -275,8 +275,8 @@ export const translations: Record<'es' | 'en', TranslationDict> = {
       last: 'Last merged PR',
       focus: 'Focus',
       total: 'Total',
-      all: (n) => `See all ${n} on GitHub`,
-      data: 'GitHub data as of',
+      all: (n) => `See all ${n} on GitHub and Forgejo`,
+      data: 'GitHub and Forgejo data as of',
     },
     meta: {
       title: 'GefyDev (Genaro Febbo Yapur) — Full-Stack Developer',
