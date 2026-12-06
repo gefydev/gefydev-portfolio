@@ -1,33 +1,33 @@
 {
-  "fetchedAt": "2026-12-06T00:00:15.529Z",
+  "fetchedAt": "2026-12-06T06:00:10.000Z",
   "stars": {
     "gefydev/spotifust": {
       "value": 40,
-      "fetchedAt": "2026-12-06T00:00:15.529Z"
+      "fetchedAt": "2026-12-06T06:00:10.000Z"
     },
     "gefydev/ComiDolar": {
       "value": 3,
-      "fetchedAt": "2026-12-06T00:00:15.529Z"
+      "fetchedAt": "2026-12-06T06:00:10.000Z"
     },
     "gefydev/genacleaner": {
       "value": 0,
-      "fetchedAt": "2026-12-06T00:00:15.529Z"
+      "fetchedAt": "2026-12-06T06:00:10.000Z"
     },
     "gefydev/412": {
       "value": 0,
-      "fetchedAt": "2026-12-06T00:00:15.529Z"
+      "fetchedAt": "2026-12-06T06:00:10.000Z"
     },
     "gefydev/BlackMaps-Website": {
       "value": 1,
-      "fetchedAt": "2026-12-06T00:00:15.529Z"
+      "fetchedAt": "2026-12-06T06:00:10.000Z"
     },
     "REVENGE977/stremio-enhanced": {
-      "value": 918,
-      "fetchedAt": "2026-12-06T00:00:15.529Z"
+      "value": 917,
+      "fetchedAt": "2026-12-06T06:00:10.000Z"
     },
     "xcl/xcl": {
       "value": 8628,
-      "fetchedAt": "2026-12-06T00:00:19.273Z",
+      "fetchedAt": "2026-12-06T06:00:13.753Z",
       "parts": {
         "github": {
           "value": 8625,
@@ -35,7 +35,7 @@
         },
         "forgejo": {
           "value": 3,
-          "fetchedAt": "2026-12-06T00:00:19.273Z",
+          "fetchedAt": "2026-12-06T06:00:13.753Z",
           "source": "https://git.xcl.st"
         }
       }
@@ -45,12 +45,12 @@
     "REVENGE977/stremio-enhanced": {
       "total": 10,
       "merged": 8,
-      "fetchedAt": "2026-12-06T00:00:15.529Z"
+      "fetchedAt": "2026-12-06T06:00:10.000Z"
     },
     "xcl/xcl": {
       "total": 43,
       "merged": 35,
-      "fetchedAt": "2026-12-06T00:00:19.273Z",
+      "fetchedAt": "2026-12-06T06:00:13.753Z",
       "parts": {
         "github": {
           "total": 43,
@@ -60,7 +60,7 @@
         "forgejo": {
           "total": 0,
           "merged": 0,
-          "fetchedAt": "2026-12-06T00:00:19.273Z",
+          "fetchedAt": "2026-12-06T06:00:13.753Z",
           "source": "https://git.xcl.st"
         }
       }
@@ -427,6 +427,6 @@
         "source": "github"
       }
     ],
-    "fetchedAt": "2026-12-06T00:00:15.529Z"
+    "fetchedAt": "2026-12-06T06:00:10.000Z"
   }
 }
