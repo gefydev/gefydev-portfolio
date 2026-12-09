@@ -34,6 +34,9 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
     });
   if (!fj?.base) return { data: out, calls: 0, failures: 0, skipped: 0, live };
   const base = String(fj.base).replace(/\/+$/, '');
+  // Desde IP de datacenter Cloudflare desafía a git.xcl.st: `forgejo.api` apunta al caché (forgejo-cache) que lee desde una IP
+  // que no se desafía y exige el mismo token. `base` sigue siendo el de los links y el de `source`.
+  const apiBase = String(fj.api || fj.base).replace(/\/+$/, '');
   const author = String(fj.author || config.author || '').toLowerCase();
   const at = now().toISOString();
   let calls = 0;
@@ -43,7 +46,7 @@ export async function collectForgejo({ config, previous, token, fetchImpl = fetc
   async function get(path) {
     if (!token) throw Object.assign(new Error('sin FORGEJO_TOKEN'), { [OMITIDO]: true });
     calls += 1;
-    const res = await fetchImpl(`${base}${path}`, {
+    const res = await fetchImpl(`${apiBase}${path}`, {
       headers: { accept: 'application/json', authorization: `token ${token}`, 'user-agent': 'portfolio-build' },
       signal: AbortSignal.timeout(timeoutMs)
     });

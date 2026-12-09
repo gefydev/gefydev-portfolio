@@ -1,6 +1,11 @@
-# Mantiene gefy.dev al día: cada 6 h pide un rebuild a Vercel (datos de GitHub) y, tanto en el cron como en cada
-# merge a main, purga en Cloudflare SOLO las URLs que efectivamente cambiaron. No commitea nada.
+# Mantiene gefy.dev al día. Dos jobs:
+#   datos  lee GitHub y Forgejo (este último vía https://datos.gefy.dev, el caché forgejo-cache: git.xcl.st desafía a las IP
+#          de GitHub Actions) y commitea src/data/github-snapshot.json a main SOLO si cambió algo además de las fechas.
+#   sync   cada 6 h pide un rebuild a Vercel y, tanto en el cron como en cada merge a main, purga en Cloudflare SOLO las
+#          URLs que efectivamente cambiaron.
+# En una rama que no es main, `datos` hace todo menos el push (sirve para probar).
 # Secretos (los carga Gena; si faltan, ese paso se omite sin fallar):
+#   FORGEJO_TOKEN            token de solo lectura de git.xcl.st; también es la clave del caché datos.gefy.dev
 #   VERCEL_DEPLOY_HOOK_URL   Vercel → Settings → Git → Deploy Hooks (rama main)
 #   VERCEL_AUTOMATION_BYPASS_SECRET  Vercel → Settings → Deployment Protection → Protection Bypass for Automation.
 #                            Sin él no se espera el deploy ni se purga (el run queda en verde con un warning).
@@ -25,7 +30,42 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  datos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Leer GitHub y Forgejo
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORGEJO_TOKEN: ${{ secrets.FORGEJO_TOKEN }}
+        run: node scripts/github-data.mjs --write
+      - name: Commitear a main si cambió algo además de las fechas
+        run: |
+          F=src/data/github-snapshot.json
+          norm() { node -e 'const strip=(o)=>Array.isArray(o)?o.map(strip):o&&typeof o=="object"?Object.fromEntries(Object.entries(o).filter(([k])=>k!="fetchedAt").map(([k,v])=>[k,strip(v)])):o;console.log(JSON.stringify(strip(JSON.parse(require("fs").readFileSync(0,"utf8")))))'; }
+          if [ "$(git show HEAD:$F | norm)" = "$(norm < $F)" ]; then echo "sin cambios de datos (solo fechas, si las hay): no se commitea"; exit 0; fi
+          git diff --stat -- $F
+          git config user.name GefyDev
+          git config user.email hi@gefy.dev
+          git add $F
+          git commit -q -m "Datos: actualiza estrellas y PRs (GitHub + Forgejo)"
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            git pull -q --rebase origin main
+            git push -q origin HEAD:main
+            echo "empujado a main: $(git rev-parse --short HEAD)"
+          else
+            echo "rama $GITHUB_REF_NAME: commit local de prueba, no se empuja"
+          fi
+
   sync:
+    needs: datos
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
