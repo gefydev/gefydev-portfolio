@@ -12,6 +12,8 @@
 # Opcional: variable VERCEL_ORIGIN_URL si el alias de producción no es el de la rama main.
 #   CLOUDFLARE_API_TOKEN     permiso único: Zone → Cache Purge, solo gefy.dev
 #   CLOUDFLARE_ZONE_ID       id de la zona gefy.dev
+#   CF_FIREWALL_TOKEN        permiso único: Zone → Firewall Services → Edit, solo gefy.dev. Lo usa .github/scripts/cf-runner-access.sh
+#                            para dejar pasar a cada runner por Bot Fight Mode (datos.gefy.dev va con proxy) y borrar la regla al final.
 # Intervalo: cambiar el cron.
 name: Sync site
 
@@ -40,11 +42,20 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
+      - name: Dejar pasar a este runner por Cloudflare (regla Allow por IP, se borra al final)
+        env:
+          CF_FIREWALL_TOKEN: ${{ secrets.CF_FIREWALL_TOKEN }}
+        run: .github/scripts/cf-runner-access.sh allow
       - name: Leer GitHub y Forgejo
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FORGEJO_TOKEN: ${{ secrets.FORGEJO_TOKEN }}
         run: node scripts/github-data.mjs --write
+      - name: Quitar la regla de Cloudflare de este runner
+        if: always()
+        env:
+          CF_FIREWALL_TOKEN: ${{ secrets.CF_FIREWALL_TOKEN }}
+        run: .github/scripts/cf-runner-access.sh revoke
       - name: Commitear a main si cambió algo además de las fechas
         run: |
           F=src/data/github-snapshot.json
