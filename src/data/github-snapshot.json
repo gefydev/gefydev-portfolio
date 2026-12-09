@@ -48,13 +48,13 @@
       "fetchedAt": "2026-12-07T12:00:12.589Z"
     },
     "xcl/xcl": {
-      "total": 43,
-      "merged": 35,
+      "total": 48,
+      "merged": 39,
       "fetchedAt": "2026-12-07T12:00:16.842Z",
       "parts": {
         "github": {
-          "total": 43,
-          "merged": 35,
+          "total": 48,
+          "merged": 39,
           "fetchedAt": "2026-11-27T03:37:32.185Z"
         },
         "forgejo": {
