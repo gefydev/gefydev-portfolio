@@ -85,6 +85,25 @@ test('Forgejo: stars y PRs del autor, mismas claves que GitHub', async () => {
   assert.equal(r.failures, 0);
 });
 
+test('Forgejo con `api`: las llamadas van al caché con el token y los links siguen en la instancia', async () => {
+  const cfg = { stars: [], prs: [], author: 'me', forgejo: { base: 'https://fj.example', api: 'https://cache.example/', stars: ['o/r'], prs: ['o/r'], author: 'me' } };
+  const urls = [];
+  const tokens = [];
+  const fetchImpl = async (url, opts) => {
+    urls.push(url);
+    tokens.push(opts?.headers?.authorization);
+    if (url.endsWith('/api/v1/repos/o/r')) return reply(200, { stars_count: 5, private: false });
+    if (url.includes('/api/v1/repos/search')) return repoList('o/r');
+    if (url.includes('/issues?')) return reply(200, [{ number: 7, title: 'uno', user: { login: 'me' }, pull_request: { merged: true, merged_at: '2026-12-01T10:00:00Z' } }], { 'x-total-count': '1' });
+    throw new Error(`inesperada ${url}`);
+  };
+  const r = await collect({ config: cfg, previous: null, forgejoToken: 'tok', fetchImpl, now, log: quiet });
+  assert.ok(urls.length > 0 && urls.every((u) => u.startsWith('https://cache.example/api/v1/')), urls.join('\n'));
+  assert.ok(tokens.every((t) => t === 'token tok'));
+  assert.equal(r.data.activity.items[0].url, 'https://fj.example/o/r/pulls/7');
+  assert.equal(r.data.stars['o/r'].source, 'https://fj.example');
+});
+
 test('Forgejo sin token o con PRs de otra persona: conserva el valor anterior', async () => {
   const cfg = { stars: [], prs: [], author: 'me', forgejo: { base: 'https://fj.example', stars: ['o/r'], prs: ['o/r'], author: 'me' } };
   const prev = { fetchedAt: '2026-01-01T00:00:00.000Z', stars: { 'o/r': { value: 9, fetchedAt: '2026-01-01T00:00:00.000Z' } }, prs: { 'o/r': { total: 4, merged: 3, fetchedAt: '2026-01-01T00:00:00.000Z' } } };

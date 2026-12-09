@@ -23,6 +23,7 @@
     "author": "gefydev",
     "github": {
       "xcl/xcl": "xcl-dev/xcl"
-    }
+    },
+    "api": "https://datos.gefy.dev"
   }
 }
