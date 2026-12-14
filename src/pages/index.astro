@@ -1,5 +1,5 @@
 ---
 // La redirección de "/" a /es o /en la hace src/middleware.ts (según cookie / Accept-Language).
 // Esto es solo el respaldo si el middleware no corriera: nunca renderiza contenido.
-return Astro.redirect('/es', 302);
+return Astro.redirect('/es', 301);
 ---

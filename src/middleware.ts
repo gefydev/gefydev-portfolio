@@ -42,11 +42,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   context.locals.lang = lang;
 
-  // "/" no tiene contenido propio: redirige (302, depende del visitante) a /es o /en.
-  // private/no-store para que ni la CDN ni el navegador la cacheen y la raíz no duplique /en.
-  // "/cv.pdf" sigue la misma regla y manda al PDF del idioma.
+  // "/" no tiene contenido propio. La página principal es /es: la redirección es 301 (permanente), así Google la toma
+  // como canónica; Googlebot no manda Accept-Language ni cookies y siempre recibe esta. Quien prefiere inglés va a /en
+  // con 302 (es una elección de esa persona, no una mudanza). private/no-store en ambas: ni la CDN ni el navegador
+  // recuerdan el 301 y no se mezclan los idiomas. "/cv.pdf" manda al PDF del idioma, siempre con 302.
   if (pathname === '/' || pathname === '/cv.pdf') {
-    const redirect = context.redirect(pathname === '/' ? `/${lang}` : `/${lang}/cv.pdf`, 302);
+    const redirect =
+      pathname === '/'
+        ? context.redirect(`/${lang}`, lang === 'es' ? 301 : 302)
+        : context.redirect(`/${lang}/cv.pdf`, 302);
     if (pathname !== '/') redirect.headers.set('X-Robots-Tag', 'noindex');
     redirect.headers.set('Cache-Control', 'private, no-store');
     redirect.headers.set('CDN-Cache-Control', 'no-store');
