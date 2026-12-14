@@ -8,7 +8,7 @@ const siteUrl = 'https://gefy.dev';
 const alternates = `
     <xhtml:link rel="alternate" hreflang="es" href="${siteUrl}/es" />
     <xhtml:link rel="alternate" hreflang="en" href="${siteUrl}/en" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="${siteUrl}/" />`;
+    <xhtml:link rel="alternate" hreflang="x-default" href="${siteUrl}/es" />`;
 
 // Solo las URLs que sirven contenido. "/" redirige a /es o /en, así que no va en el sitemap.
 const urls = ['/es', '/en'];

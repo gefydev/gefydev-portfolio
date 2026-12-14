@@ -39,7 +39,7 @@ const structuredData = [
     alternateName: ['GefyDev', 'Genaro Febbo', 'Gefy'],
     givenName: 'Genaro',
     familyName: 'Febbo Yapur',
-    url: siteUrl,
+    url: `${siteUrl}/es`,
     jobTitle: lang === 'es' ? 'Desarrollador Full-Stack & Sistemas' : 'Full-Stack & Systems Software Developer',
     description: description,
     image: `${siteUrl}/images/logo-white-bg.png`,
@@ -82,7 +82,7 @@ const structuredData = [
     isPartOf: {
       '@type': 'WebSite',
       '@id': `${siteUrl}/#website`,
-      url: `${siteUrl}/`,
+      url: `${siteUrl}/es`,
       name: 'GefyDev Portfolio',
       description: description,
       inLanguage: ['es', 'en'],
@@ -135,7 +135,7 @@ const structuredData = [
 <link rel="canonical" href={canonicalUrl} />
 <link rel="alternate" hreflang="es" href={esUrl} />
 <link rel="alternate" hreflang="en" href={enUrl} />
-<link rel="alternate" hreflang="x-default" href={`${siteUrl}/`} />
+<link rel="alternate" hreflang="x-default" href={esUrl} />
 <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
 <link rel="help" type="text/plain" href="/llms.txt" />
 

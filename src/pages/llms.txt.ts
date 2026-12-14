@@ -13,7 +13,6 @@ export const GET: APIRoute = async () => {
 ## Main Pages
 - [Inicio en Español](${siteUrl}/es): Portfolio principal de Genaro Febbo Yapur (GefyDev) en Español.
 - [English Portfolio](${siteUrl}/en): Primary developer portfolio of Genaro Febbo Yapur (GefyDev) in English.
-- [Canonical Site](${siteUrl}/): Root portfolio entrypoint with automatic locale routing.
 
 ## Featured Software Projects
 ${projects.map((p) => `- [${p.name}](${p.homepageUrl || p.githubUrl}): ${p.description.en}${p.githubUrl ? ` (Repository: [source](${p.githubUrl}))` : ''}`).join('\n')}
